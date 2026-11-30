@@ -83,6 +83,7 @@ const INTERRUPT = /^\[Request interrupted by user/;
 const REJECT = /The user doesn't want to proceed with this tool use|tool use was rejected/i;
 const REDIRECT = /^\s*(no\b|nope|stop\b|don'?t\b|wait\b|actually\b|instead\b|that'?s (wrong|not)|wrong\b|undo\b|revert\b)/i;
 const SKILL_CMD = /<command-name>\/?([\w:-]+)<\/command-name>/;
+const CODEX_SKILL_CMD = /\$([a-z][a-z0-9-]*)\b/g;
 
 const bump = (m, k, n = 1) => { if (k) m[k] = (m[k] || 0) + n; };
 
@@ -111,6 +112,9 @@ export function summarizeSession(evs, { session, harness, project, layerOf = () 
       const text = e.text || '';
       const m = SKILL_CMD.exec(text);
       if (m) skills.add(clip(m[1]));
+      for (const codexSkill of text.matchAll(CODEX_SKILL_CMD)) {
+        if (layerOf(codexSkill[1])) skills.add(clip(codexSkill[1]));
+      }
       if (INTERRUPT.test(text)) interrupts++;
       else if (prevKind === 'result' && REDIRECT.test(text)) redirects++;
       if (!/^<|^\[Request/.test(text.trim()) && text.trim()) turns++;
@@ -188,7 +192,20 @@ function lockSkills(cwd) {
   for (;;) {
     const lock = join(dir, '.agents', 'factory-metadata', 'skills-lock.json');
     if (existsSync(lock)) { try { return JSON.parse(readFileSync(lock, 'utf8')).skills || {}; } catch { return null; } }
-    if (existsSync(join(dir, '.git')) || dirname(dir) === dir) return null;
+    if (existsSync(join(dir, '.git'))) {
+      // A worktree can lack the local-only install copied into the main checkout. Resolve the
+      // shared git directory to find that checkout's lock, without crossing into a superproject.
+      const git = spawnSync('git', ['-C', dir, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' });
+      if (git.status === 0) {
+        const common = resolve(dir, git.stdout.trim());
+        if (basename(common) === '.git') {
+          const mainLock = join(dirname(common), '.agents', 'factory-metadata', 'skills-lock.json');
+          if (existsSync(mainLock)) { try { return JSON.parse(readFileSync(mainLock, 'utf8')).skills || {}; } catch { return null; } }
+        }
+      }
+      return null;
+    }
+    if (dirname(dir) === dir) return null;
     dir = dirname(dir);
   }
 }
@@ -226,6 +243,10 @@ export function capture({ transcript, session, cwd, harness }, env = process.env
   const evs = events(lines);
   const h = harness || (/\.codex\//.test(transcript) ? 'codex' : 'claude-code');
   const row = summarizeSession(evs, { session: session || basename(transcript).replace(/\.jsonl$/, ''), harness: h, project: basename(resolve(cwd || '.')), layerOf: layerMap(cwd), revs: { ...lockRevs(cwd), ...harnessRevs(env, h) } });
+  // Reports measure every session in a repo with a layer installed, not only sessions that invoked
+  // a skill explicitly. Keep `skills` limited to actual invocations for skill-specific rates.
+  const installedLayers = Object.values(lockSkills(cwd) || {}).map((skill) => layerOfBundle(skill?.bundle)).filter(Boolean);
+  row.layers = [...new Set([...row.layers, ...installedLayers])].sort();
   return { ...store(row, env, now), session: row.session };
 }
 
@@ -239,24 +260,52 @@ export const SIGNALS = {
   stuck: (r) => (r.stuck?.retries || 0) + (r.stuck?.failStreaks || 0) + (r.stuck?.idleGaps || 0),
 };
 const sumMatch = (m, s) => Object.entries(m || {}).filter(([k]) => k.includes(s) || s.includes(k)).reduce((a, [, n]) => a + n, 0);
+const BY_DAY_MAX = 42; // a point per day up to six weeks of data, then a point per week
 const SERIES = ['tool_failures', 'permission_denials', 'hook_blocks', 'corrections', 'stuck'];
+const PLOT = [...SERIES, 'repeats']; // the chart also draws how often a known lesson came back
+const LABEL = { repeats: 'lessons seen again' };
 
 // better / flat / worse for a lesson's signal; null without both sides.
 export function verdict(before, after) {
   if (before == null || after == null) return null;
   return after < before ? 'better' : after > before ? 'worse' : 'flat';
 }
-// Weekly per-session rates for one layer, landed lessons as markers, and before/after per fixedWhen.
+// Each lesson-index entry of a layer with its time and whether it was a repeat: the fingerprint had been
+// recorded before, by another session (or by an entry that names none, which can't be told apart). One
+// session recording the same fingerprint twice is one sighting. Entries from before the index stamped a
+// session id count as sightings but, with no id, as repeats of anything earlier.
+export function sightings(index, layer) {
+  const seen = new Map(), out = [];
+  for (const e of [...index].filter((x) => x.scope === layer && Number.isFinite(Date.parse(x.ts))).sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts))) {
+    const before = seen.get(e.fingerprint) || [];
+    if (e.session && before.includes(e.session)) continue; // the same session saw it again
+    out.push({ at: Date.parse(e.ts), repeat: before.some((x) => !e.session || x !== e.session) });
+    seen.set(e.fingerprint, [...before, e.session || null]);
+  }
+  return out;
+}
+// Per-session rates for one layer, a point per day (per week once the data spans more than BY_DAY_MAX
+// days), from the first day with data; the days lessons landed; and before/after per fixedWhen.
 // A lesson whose land recorded its commit splits the 14 days either side by revision: a session ran
 // the lesson when its revs[layer] contains that commit (`contains(rev, commit)`, git ancestry).
 // Without a commit, or with no session carrying revs, it splits by the land's date.
-export function trend(rows, landed, layer, { days = 90, now = Date.now(), contains } = {}) {
+// `tldr` maps a landing date (YYYY-MM-DD) to a one-line summary of what landed that day, written by triage.
+export function trend(rows, landed, layer, { days = 90, now = Date.now(), contains, index = [], tldr = {} } = {}) {
   const from = now - days * DAY, mine = rows.filter((r) => Date.parse(r.at) >= from && (r.layers || []).includes(layer));
-  const weeks = [];
-  for (let s = from; s < now; s += 7 * DAY) {
-    const w = mine.filter((r) => { const t = Date.parse(r.at); return t >= s && t < s + 7 * DAY; });
+  const points = [], seen = sightings(index, layer).filter((x) => x.at >= from);
+  // An empty window before the first session would squeeze every point to the right edge.
+  const first = Math.min(...mine.map((r) => Date.parse(r.at)), ...seen.map((x) => x.at));
+  const start = Number.isFinite(first) ? Math.floor(first / DAY) * DAY : now;
+  const step = now - start > BY_DAY_MAX * DAY ? 7 * DAY : DAY;
+  const landedIn = (a, b) => landed.filter((c) => c.scope === layer && Date.parse(c.done?.at) >= a && Date.parse(c.done?.at) < b);
+  for (let s = start; s < now; s += step) {
+    const w = mine.filter((r) => { const t = Date.parse(r.at); return t >= s && t < s + step; });
     const rate = Object.fromEntries(SERIES.map((k) => [k, w.length ? w.reduce((a, r) => a + SIGNALS[k](r), 0) / w.length : null]));
-    weeks.push({ start: new Date(s).toISOString().slice(0, 10), sessions: w.length, ...rate });
+    const sw = seen.filter((x) => x.at >= s && x.at < s + step);
+    points.push({ start: new Date(s).toISOString().slice(0, 10), sessions: w.length, ...rate,
+      sightings: sw.length, repeats: w.length ? sw.filter((x) => x.repeat).length / w.length : null, // lesson sightings that were repeats, per session
+      landed: landedIn(s, s + step).map((c) => c.summary),
+      tldr: [...new Set(landedIn(s, s + step).map((c) => tldr[c.done.at.slice(0, 10)]).filter(Boolean))].join('; ') || null });
   }
   const lessons = landed.filter((c) => c.scope === layer && Date.parse(c.done?.at) >= from).map((c) => {
     const t = Date.parse(c.done.at), f = c.fixedWhen;
@@ -274,32 +323,66 @@ export function trend(rows, landed, layer, { days = 90, now = Date.now(), contai
     return { at: c.done.at, summary: c.summary, metric: f?.metric || null, match: f?.match || null, ...(c.done.commit ? { commit: c.done.commit } : {}),
       before, after, by, verdict: verdict(before, after) };
   });
-  return { layer, sessions: mine.length, weeks, lessons };
+  return { layer, sessions: mine.length, bucket: step === DAY ? 'day' : 'week', points, lessons };
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// Small multiples: one panel per signal on its own scale, so a rate under 1 isn't flattened by one near
+// 15, with sessions and lessons landed per point as bar panels first. A tick under each axis marks a
+// point where lessons landed; hovering a bar or dot gives its value, and a landed bar lists the lessons.
 export function renderHtml(t, date) {
-  const W = 720, H = 220, P = 32, max = Math.max(1, ...t.weeks.flatMap((w) => SERIES.map((k) => w[k] || 0)));
-  const x = (i) => P + (i * (W - 2 * P)) / Math.max(1, t.weeks.length - 1), y = (v) => H - P - (v / max) * (H - 2 * P);
-  const lines = SERIES.map((k, n) => {
-    const pts = t.weeks.map((w, i) => (w[k] == null ? null : `${x(i).toFixed(1)},${y(w[k]).toFixed(1)}`)).filter(Boolean).join(' ');
-    return pts ? `<polyline fill="none" stroke="var(--c${n + 1})" stroke-width="2" points="${pts}"><title>${k}</title></polyline>` : '';
-  }).join('');
-  const t0 = t.weeks.length ? Date.parse(t.weeks[0].start) : 0, span = Math.max(1, t.weeks.length - 1) * 7 * DAY;
-  const marks = t.lessons.map((l) => { const mx = P + ((Date.parse(l.at) - t0) / span) * (W - 2 * P); return `<line x1="${mx.toFixed(1)}" x2="${mx.toFixed(1)}" y1="${P}" y2="${H - P}" stroke="var(--muted)" stroke-dasharray="3 3"><title>${esc(l.summary)}</title></line>`; }).join('');
-  const legend = SERIES.map((k, n) => `<span><i style="background:var(--c${n + 1})"></i>${k.replace(/_/g, ' ')}</span>`).join('');
+  const pts = t.points, n = pts.length, W = 220, H = 96, P = 18, unit = t.bucket === 'week' ? 'week' : 'day';
+  const md = (d) => d.slice(5).replace('-', '/'), fmt = (v) => String(+(+v).toFixed(2));
+  const x = (i) => (n > 1 ? P + (i * (W - 2 * P)) / (n - 1) : W / 2);
+  // Kept short: the value, its move, and up to 3 lessons that landed on this point or the one before it
+  // (a change lands, then shows in the sessions after it). The table below has the full text.
+  const short = (l) => { const one = l.split(/(?<=[.;])\s/)[0].replace(/[.;]$/, ''); return one.length > 60 ? `${one.slice(0, 57)}…` : one; };
+  const list = (ls) => ls.slice(0, 3).map((l) => `\n• ${short(l)}`).join('') + (ls.length > 3 ? `\n+${ls.length - 3} more` : '');
+  // The triage-written TL;DR when there is one, else the first few lessons.
+  const what = (p) => p.tldr ? `\n${p.tldr}` : list(p.landed);
+  const cause = (i) => [pts[i - 1], pts[i]].filter((p) => p?.landed.length).map((p) => `\nLanded ${md(p.start)} (${p.landed.length}):${what(p)}`).join('');
+  const landedTip = (p) => `${md(p.start)} · ${p.landed.length} landed${what(p)}`;
+  const panel = (title, vals, color, bars, tipOf) => {
+    const max = Math.max(1e-9, ...vals.map((v) => v || 0)), y = (v) => H - P - (v / max) * (H - 2 * P - 8);
+    let g = `<line x1="${P}" x2="${W - P}" y1="${H - P}" y2="${H - P}" stroke="var(--grid)"/>`;
+    if (bars) g += vals.map((v, i) => `<rect x="${(x(i) - 6).toFixed(1)}" y="${y(v || 0).toFixed(1)}" width="12" height="${Math.max(v ? 1 : 0, H - P - y(v || 0)).toFixed(1)}" fill="${color}" opacity=".7" class="dot" data-tip="${esc(tipOf(i))}" tabindex="0"/>`).join('');
+    else {
+      // A polyline needs two points, so a series with one point of data would draw nothing: every point gets a dot.
+      const at = vals.map((v, i) => (v == null ? null : [x(i), y(v), v, i])).filter(Boolean);
+      if (at.length > 1) g += `<polyline fill="none" stroke="${color}" stroke-width="2" points="${at.map(([cx, cy]) => `${cx.toFixed(1)},${cy.toFixed(1)}`).join(' ')}"/>`;
+      // A wide transparent ring makes a 3px dot easy to hover; the page's script shows data-tip.
+      g += at.map(([cx, cy, v, i], j) => {
+        const prev = at[j - 1], move = prev ? ` (${v > prev[2] ? '+' : ''}${fmt(v - prev[2])})` : '';
+        const tip = `${fmt(v)}${move} · ${pts[i].sessions} sessions · ${md(pts[i].start)}${cause(i)}`;
+        return `<g class="dot" data-tip="${esc(tip)}" tabindex="0"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="9" fill="transparent"/><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="3" fill="${color}"/></g>`;
+      }).join('');
+    }
+    g += pts.map((p, i) => (p.landed.length ? `<line x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${H - P}" y2="${H - P + 5}" stroke="var(--fg)"/>` : '')).join('');
+    const last = [...vals].reverse().find((v) => v != null);
+    const ends = n ? `<text x="${P}" y="${H - 2}" class="ax">${md(pts[0].start)}</text>${n > 1 ? `<text x="${W - P}" y="${H - 2}" text-anchor="end" class="ax">${md(pts[n - 1].start)}</text>` : ''}` : '';
+    return `<div class="sm"><div class="smh"><span>${esc(title)}</span><b>${last == null ? '–' : fmt(last)}</b></div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}">${g}${ends}<text x="${P}" y="12" class="ax">max ${fmt(max === 1e-9 ? 0 : max)}</text></svg></div>`;
+  };
+  const name = (k) => LABEL[k] || k.replace(/_/g, ' ');
+  const panels = [
+    panel(`sessions / ${unit}`, pts.map((p) => p.sessions), 'var(--muted)', true, (i) => `${md(pts[i].start)} · ${pts[i].sessions} sessions`),
+    panel(`lessons landed / ${unit}`, pts.map((p) => p.landed.length), 'var(--muted)', true, (i) => landedTip(pts[i])),
+    ...PLOT.map((k, j) => panel(`${name(k)} / session`, pts.map((p) => p[k]), `var(--c${j + 1})`, false)),
+  ].join('');
   const rows = t.lessons.map((l) => `<tr><td>${esc(l.at.slice(0, 10))}</td><td>${esc(l.summary)}</td><td>${esc(l.metric || '—')}${l.match ? ` <code>${esc(l.match)}</code>` : ''}</td><td>${l.before ?? '—'}</td><td>${l.after ?? '—'}</td><td>${esc(l.verdict || '—')}${l.by === 'revision' ? ' (by revision)' : ''}</td></tr>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Factory trend ${esc(t.layer)}</title>
-<style>:root{--bg:#fff;--fg:#1b1d22;--muted:#6b7280;--c1:#2563eb;--c2:#dc2626;--c3:#d97706;--c4:#7c3aed;--c5:#059669}
-@media (prefers-color-scheme:dark){:root{--bg:#121417;--fg:#e5e7eb;--muted:#9ca3af;--c1:#60a5fa;--c2:#f87171;--c3:#fbbf24;--c4:#a78bfa;--c5:#34d399}}
-body{background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif;margin:0;padding:24px 16px;max-width:760px}
-svg{width:100%;height:auto}.legend span{margin-right:12px;white-space:nowrap}.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+<style>:root{--bg:#fff;--card:#f6f7f9;--grid:#e3e5ea;--fg:#1b1d22;--muted:#6b7280;--c1:#2563eb;--c2:#dc2626;--c3:#d97706;--c4:#7c3aed;--c5:#059669;--c6:#db2777}
+@media (prefers-color-scheme:dark){:root{--bg:#121417;--card:#1a1d22;--grid:#2c3038;--fg:#e5e7eb;--muted:#9ca3af;--c1:#60a5fa;--c2:#f87171;--c3:#fbbf24;--c4:#a78bfa;--c5:#34d399;--c6:#f472b6}}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif;margin:0 auto;padding:24px 16px;max-width:780px}
+svg{width:100%;height:auto;display:block}.ax{fill:var(--muted);font-size:11px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}.sm{background:var(--card);border-radius:8px;padding:6px 8px}.smh{display:flex;justify-content:space-between;font-size:12px}.dot{cursor:default;outline:none}.dot:hover circle:last-child,.dot:focus circle:last-child{r:5}#tip{position:fixed;z-index:9;pointer-events:none;max-width:340px;background:var(--fg);color:var(--bg);border-radius:6px;padding:8px 10px;font-size:12px;line-height:1.4;white-space:pre-line;display:none;box-shadow:0 4px 14px rgba(0,0,0,.3)}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid var(--muted);padding:4px 6px;text-align:left;vertical-align:top}</style></head><body>
-<h1>${esc(t.layer)} · ${esc(date)}</h1><p>${t.sessions} session(s) with a ${esc(t.layer)} skill active, per-session rates by week. Dashed lines: lessons landed. Corrections are a heuristic.</p>
-<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="weekly rates"><line x1="${P}" x2="${W - P}" y1="${H - P}" y2="${H - P}" stroke="var(--muted)"/>${marks}${lines}<text x="${P}" y="${P - 8}" fill="var(--muted)" font-size="11">max ${max.toFixed(2)} / session</text></svg>
-<p class="legend">${legend}</p><h2>Lessons and their signal</h2><p>Mean per session before and after each land: by the installed revision when the land recorded its commit, else 7 days either side. Flat means it didn't work, and triage reopens that cluster. Worse means it made things worse, and triage queues a fact to revert or rework it.</p>
+<h1>${esc(t.layer)} · ${esc(date)}</h1><p>${t.sessions} sessions${n ? `, ${md(pts[0].start)} to ${md(pts[n - 1].start)}` : ""}. Lower is better. Hover a dot to see what landed.</p>
+<div class="grid">${panels}</div><div id="tip" role="tooltip"></div><script>(()=>{const t=document.getElementById('tip');const show=(e,el)=>{t.textContent=el.dataset.tip;t.style.display='block';const r=el.getBoundingClientRect(),w=t.offsetWidth,h=t.offsetHeight;let x=(e&&e.clientX||r.left)+14,y=(e&&e.clientY||r.top)+14;if(x+w>innerWidth-8)x=Math.max(8,x-w-28);if(y+h>innerHeight-8)y=Math.max(8,y-h-28);t.style.left=x+'px';t.style.top=y+'px';};document.querySelectorAll('[data-tip]').forEach((el)=>{el.addEventListener('mousemove',(e)=>show(e,el));el.addEventListener('focus',()=>show(null,el));el.addEventListener('mouseleave',()=>t.style.display='none');el.addEventListener('blur',()=>t.style.display='none');});})();</script><h2>Lessons and their signal</h2><p>Mean per session before and after each land.</p>
 <table><tr><th>Landed</th><th>Lesson</th><th>fixedWhen</th><th>Before</th><th>After</th><th>Verdict</th></tr>${rows || '<tr><td colspan="6">No lessons landed in this window.</td></tr>'}</table></body></html>
 `;
+}
+
+function readIndex(h) {
+  try { return readFileSync(join(h, 'lessons-index.jsonl'), 'utf8').split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean); } catch { return []; }
 }
 
 function landedCandidates(h) {
@@ -323,22 +406,32 @@ function ancestry(repo) {
   };
 }
 
+const TLDR_FILE = 'tldr.json';
 // Writes one report per layer and keeps the newest 12 per layer. `worse` lists the lessons whose
-// signal rose after they landed, for triage to queue a revert or rework.
+// signal rose after they landed, for triage to queue a revert or rework. `untold` lists each landing
+// date in the charts with no TL;DR in `tldrFile` ({ <layer>: { <date>: "<summary>" } }), with its
+// lessons, for triage to summarize; the tooltips show the TL;DR.
 export function report({ days = 90, out } = {}, env = process.env, now = Date.now()) {
   const h = home(env), dir = out || join(h, 'reports'), date = new Date(now).toISOString().slice(0, 10);
   mkdirSync(dir, { recursive: true });
-  const rows = readRows(env), landed = landedCandidates(h), written = [];
+  const rows = readRows(env), landed = landedCandidates(h), written = [], index = readIndex(h), untold = [];
+  let tldr = {}; try { tldr = JSON.parse(readFileSync(join(dir, TLDR_FILE), 'utf8')); } catch {}
   let sources = {}; try { sources = JSON.parse(readFileSync(join(h, 'installs.json'), 'utf8')).sources || {}; } catch {}
   for (const layer of ['core', 'org']) {
-    const t = trend(rows, landed, layer, { days, now, contains: ancestry(sourceRepo(layer, sources)) });
+    const t = trend(rows, landed, layer, { days, now, index, tldr: tldr[layer] || {}, contains: ancestry(sourceRepo(layer, sources)) });
+    const byDay = {}, first = t.points[0]?.start;
+    for (const c of landed) {
+      const day = c.scope === layer && c.done?.at?.slice(0, 10);
+      if (day && first && day >= first && !tldr[layer]?.[day]) (byDay[day] ||= []).push(c.summary);
+    }
+    for (const [day, lessons] of Object.entries(byDay).sort()) untold.push({ layer, date: day, lessons });
     const f = join(dir, `${date}-${layer}.html`);
     writeFileSync(f, renderHtml(t, date));
     written.push({ layer, file: f, sessions: t.sessions, lessons: t.lessons });
     const mine = readdirSync(dir).filter((n) => n.endsWith(`-${layer}.html`)).sort();
     for (const n of mine.slice(0, Math.max(0, mine.length - REPORTS_KEPT))) rmSync(join(dir, n), { force: true });
   }
-  return { reports: written, worse: written.flatMap((w) => w.lessons.filter((l) => l.verdict === 'worse').map((l) => ({ layer: w.layer, ...l }))) };
+  return { reports: written, tldrFile: join(dir, TLDR_FILE), untold, worse: written.flatMap((w) => w.lessons.filter((l) => l.verdict === 'worse').map((l) => ({ layer: w.layer, ...l }))) };
 }
 
 // ---------- CLI ----------

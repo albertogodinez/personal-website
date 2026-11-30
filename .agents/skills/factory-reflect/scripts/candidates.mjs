@@ -146,6 +146,21 @@ export const AGENT_CLIS = {
 };
 const BY_PATH = 'Read {skillPath} and follow it{forTarget}.';
 
+// The arguments that start an agent with no MCP servers, for a session that needs none (scheduled
+// triage): every server's tool list costs context on every turn, and a session can't load one later,
+// so a run that needs an outside system uses its CLI instead. Claude: an empty strict config, which
+// drops the claude.ai connectors too. Codex merges -c tables instead of replacing them, so each server
+// config.toml defines is turned off by name; a plugin's server isn't in config.toml, and naming one
+// breaks the config, so those stay. Any other agent: none.
+export function noMcpArgs(agent = {}, { codexHome = process.env.CODEX_HOME || join(process.env.HOME || '', '.codex') } = {}) {
+  if (agent.bin === 'claude') return ['--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}'];
+  if (agent.bin !== 'codex') return [];
+  let toml = ''; try { toml = readFileSync(join(codexHome, 'config.toml'), 'utf8'); } catch {}
+  const names = new Set();
+  for (const m of toml.matchAll(/^\s*\[mcp_servers\.("[^"]+"|[A-Za-z0-9_-]+)\]\s*$/gm)) names.add(m[1]);
+  return [...names].flatMap((n) => ['-c', `mcp_servers.${n}.enabled=false`]);
+}
+
 // The agent a session runs in, from the marker each one leaves in its commands' environment.
 export function sessionAgent(env = process.env) {
   if (env.CLAUDECODE) return 'claude';
@@ -175,7 +190,7 @@ export function triagePrompt(repo, target, sources = {}, agent = AGENT_CLIS.clau
     .replaceAll('{forTarget}', target ? ` for ${target}` : '').trim();
 }
 
-const sh = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`);
+export const sh = (s) => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${String(s).replace(/'/g, `'\\''`)}'`);
 
 // Which launcher: the repo's adapters.sessionLauncher when its config sets one (null turns it off),
 // else the machine's (~/.agents/factory/config.json), since what's installed is a fact of the machine.
@@ -187,14 +202,78 @@ export function pickLauncher(repoAdapters = {}, machine = {}) {
 // How to start the source repo's session: the launcher's argv, read from the first of `skillsDirs`
 // holding <launcher>/launcher.json (the repo's installed skills, then the launchers bundle itself, so
 // no repo has to install it), else a command for the user to run (with ! in their own session).
-export function launchFor({ launcher, skillsDir, skillsDirs = [skillsDir], repo, prompt, agent = AGENT_CLIS.claude }) {
-  const manual = { via: 'print', command: `cd ${sh(repo)} && ${agent.configured ? agent.bin : '<your agent CLI>'}`, prompt };
-  if (!launcher) return manual;
+// An argv element "{place}" expands to the arguments the launcher's `place` script prints for the
+// repo (a JSON array, such as the label that shows the session in a terminal app), or to nothing.
+function placeFor(dir, script, repo, parent) {
+  if (!script) return [];
+  const args = parent ? ['--parent', parent] : [];
+  const r = spawnSync(process.execPath, [join(dir, script), '--repo', repo, ...args], { encoding: 'utf8', timeout: 10000 });
+  try { const a = JSON.parse(r.stdout); return Array.isArray(a) ? a.map(String) : []; } catch { return []; }
+}
+
+// An element that is exactly `{tag}` expands to the file's `"tag"` array with `{tag}` replaced by the tag
+// the caller gives, or to nothing: that marks the session so `liveTags` can tell it is still open.
+function readLauncher(launcher, skillsDirs) {
   const files = skillsDirs.filter(Boolean).map((d) => join(d, launcher, 'launcher.json'));
-  let spec, f;
-  for (const c of files) { try { spec = JSON.parse(readFileSync(c, 'utf8')); f = c; break; } catch {} }
+  for (const f of files) { try { return { spec: JSON.parse(readFileSync(f, 'utf8')), f, files }; } catch {} }
+  return { files };
+}
+
+// An element that is exactly `{name}` expands to the file's `"name"` array with `{what}` replaced by the few
+// words the caller gave on what the session is doing ("fix page-view reset") and `{role}` by its role
+// ("worker"), or to nothing when the caller gave no words. How a terminal app shows them is the launcher's.
+// An element that is exactly `{agent}` expands to the agent CLI followed by `agentArgs` (noMcpArgs, say).
+export function launchFor({ launcher, skillsDir, skillsDirs = [skillsDir], repo, prompt, agent = AGENT_CLIS.claude, place = placeFor, parent, tag, title, role, what, agentArgs = [], requireAgentArgs = false }) {
+  const manualAgent = agentArgs.length ? [agent.bin, ...agentArgs, prompt].map(sh).join(' ')
+    : agent.configured ? sh(agent.bin) : '<your agent CLI>';
+  const manual = { via: 'print', command: `cd ${sh(repo)} && ${manualAgent}`, prompt };
+  if (!launcher) return manual;
+  const { spec, f, files } = readLauncher(launcher, skillsDirs);
   if (!spec) return { ...manual, note: `sessionLauncher is ${launcher}, but no valid launcher.json in ${files.join(', ')}` };
   if (!Array.isArray(spec.argv) || !spec.argv.length) return { ...manual, note: `${f} needs an "argv" array` };
-  const argv = spec.argv.map((a) => String(a).replaceAll('{repo}', repo).replaceAll('{agent}', agent.bin).replaceAll('{prompt}', prompt));
-  return { via: launcher, argv, command: argv.map(sh).join(' '), prompt };
+  const wantsPlace = spec.argv.includes('{place}');
+  if (requireAgentArgs && agentArgs.length && !spec.argv.includes('{agent}')) {
+    return { ...manual, note: `${f} needs a standalone {agent} to apply session arguments` };
+  }
+  const placed = wantsPlace ? place(dirname(f), spec.place, repo, spec.placeParent === true ? parent : undefined) : [];
+  const tagged = tag && Array.isArray(spec.tag) ? spec.tag.map((a) => String(a).replaceAll('{tag}', tag)) : [];
+  const named = what && Array.isArray(spec.name) ? spec.name.map((a) => String(a).replaceAll('{what}', what).replaceAll('{role}', role || '')) : [];
+  const argv = spec.argv.flatMap((a) => (a === '{place}' ? placed : a === '{tag}' ? tagged : a === '{name}' ? named : a === '{agent}' ? [agent.bin, ...agentArgs] : [String(a).replaceAll('{repo}', repo).replaceAll('{agent}', agent.bin).replaceAll('{prompt}', prompt)]));
+  // A caller that runs the argv itself (a handoff) gets the command that names the tab, to run on the argv's stdout.
+  const after = title && spec.after ? [process.execPath, join(dirname(f), spec.after), '--title', title] : null;
+  return { via: launcher, argv, command: argv.map(sh).join(' '), prompt, ...(wantsPlace ? { placed: placed.length > 0 } : {}),
+    ...(after ? { after: { argv: after, command: after.map(sh).join(' ') } } : {}) };
+}
+
+export function closeSession({ launcher, skillsDirs, tag }) {
+  const { spec, f } = launcher ? readLauncher(launcher, skillsDirs) : {};
+  if (!spec?.close) return null;
+  const r = spawnSync(process.execPath, [join(dirname(f), spec.close), '--tag', tag], { encoding: 'utf8', timeout: 15000 });
+  if (r.status !== 0) return 'unknown';
+  const outcome = r.stdout.trim();
+  return ['closed', 'absent', 'busy', 'unowned'].includes(outcome) ? outcome : 'unknown';
+}
+
+// The tags of sessions the launcher started that are still open: the JSON array its `"live"` script
+// prints. null when the launcher can't say (no script, or it failed), so the caller falls back to time.
+export function liveTags({ launcher, skillsDirs, tag }) {
+  const { spec, f } = launcher ? readLauncher(launcher, skillsDirs) : {};
+  if (!spec?.live) return null;
+  const args = tag && spec.liveExact === true ? ['--tag', tag] : [];
+  const r = spawnSync(process.execPath, [join(dirname(f), spec.live), ...args], { encoding: 'utf8', timeout: 15000 });
+  if (r.status !== 0) return null;
+  try {
+    const a = JSON.parse(r.stdout);
+    return Array.isArray(a) ? a.map(String).filter((t) => !tag || t === tag) : null;
+  } catch { return null; }
+}
+
+// After a launch, the file's `"after"` script gets the launch's stdout (hc prints the new terminal's
+// address) and a title for it: `node <script> --title <title>` with the output on stdin. That is how a
+// terminal app's tab gets a name instead of a number. Best effort: a note, never a failed launch.
+export function afterLaunch({ launcher, skillsDirs, output, title }) {
+  const { spec, f } = launcher ? readLauncher(launcher, skillsDirs) : {};
+  if (!spec?.after || !title) return null;
+  const r = spawnSync(process.execPath, [join(dirname(f), spec.after), '--title', title], { input: output || '', encoding: 'utf8', timeout: 40000 });
+  return r.status === 0 ? null : `titling the session failed: ${(r.stderr || r.error?.message || `exit ${r.status}`).trim().split('\n')[0]}`;
 }

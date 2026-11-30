@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // lessons.mjs: the lesson log, the cross-repo index and the candidate queue for factory-reflect.
 //
-//   lessons.mjs record --scope repo|core|org --fingerprint <slug> --summary <text>
+//   lessons.mjs record --scope repo|core|org --fingerprint <slug> --summary <text> [--skill <name>]
 //                      [--destination <path>] [--status applied|proposed|queued|dropped] [--source <session|PR>]
 //   lessons.mjs pending [--root <dir>]       repo lessons still proposed here (the newest record per
 //                                            fingerprint says proposed); record applied or dropped to clear one
 //   lessons.mjs decide --fingerprint <slug> --decision never [--summary <text>]
 //                                            a lesson family triage must never land; known lists it
-//   lessons.mjs known [--scope core|org] [--never]   fingerprints seen before, and the never list
+//   lessons.mjs known [--scope core|org] [--never]   fingerprints seen before, and the never list;
+//                                            skillSessions and rate: sightings per session that used the skill
 //   lessons.mjs target --skill <name>        the source repo that owns an installed skill
 //   lessons.mjs classify --text <s> | --file <f>   core or org for new content, by the installed
 //                                            skills' internal-data.json patterns
 //   lessons.mjs start --repo <dir> --slug <s> a lesson branch and worktree in that source repo
+//   lessons.mjs start --repo <dir> --rolling  the repo's one lesson/triage branch: reused, brought up to trunk, sized
 //   lessons.mjs open [--repo <dir>,<dir>]     open lesson branches (default: every bundle source repo)
 //   lessons.mjs candidate --kind fact|pattern|harness --scope core|org|repo --summary <text>
 //                      [--skill <name>] [--evidence <json array>] [--draft <patch>] [--fixed-when <json>]
@@ -22,7 +24,7 @@
 //                                            queued candidates, their owner repo and launch command,
 //                                            and the open lesson branches: what's waiting
 //   lessons.mjs done --file <candidate> --outcome landed|dropped|merged [--commit <sha>]
-//   lessons.mjs cadence [--scope core|org|repo [--repo <dir>]] [--pin daily|weekly|off] [--ran --clusters <largest>]
+//   lessons.mjs cadence [--scope core|org|repo [--repo <dir>]] [--pin thrice|daily|weekly|off] [--ran --clusters <largest>]
 //                                            triage's mode per scope (cadence.mjs); triage ends with --ran
 //   lessons.mjs report [--days 90]           the trend report per layer (metrics.mjs), for triage to post
 //   lessons.mjs land --repo <dir> --branch <b> --reviewed <sha>
@@ -37,12 +39,12 @@
 // keyed by its repo root, so the status hook can name the ones still proposed without the resolver. Nothing counts to a threshold: factory-triage clusters the
 // queued candidates, and a cluster's size is the count that matters. Prints JSON. node: imports only.
 import { readFileSync, appendFileSync, writeFileSync, mkdirSync, existsSync, realpathSync, renameSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { join, dirname, resolve, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { start, open, land, classify, LandingError } from './landing.mjs';
 import { writeCandidate, queue, markDone, sourceRepo, repoOwners, launchFor, triagePrompt, pickLauncher, pickAgent, sessionAgent } from './candidates.mjs';
-import { report } from './metrics.mjs';
+import { report, readRows } from './metrics.mjs';
 import { cadence } from './cadence.mjs';
 
 export const EXPIRY_DAYS = 90;
@@ -81,8 +83,8 @@ export function summarize(entries, decisions, now = Date.now()) {
   for (const e of entries) {
     const t = Date.parse(e.ts);
     if (!Number.isFinite(t)) continue;
-    const s = by.get(e.fingerprint) || { fingerprint: e.fingerprint, scope: e.scope, occurrences: [], projects: new Set(), summary: e.summary };
-    s.occurrences.push(t); s.projects.add(e.project); s.summary = e.summary || s.summary; s.scope = e.scope || s.scope;
+    const s = by.get(e.fingerprint) || { fingerprint: e.fingerprint, scope: e.scope, occurrences: [], projects: new Set(), sessions: new Set(), skills: new Set(), summary: e.summary };
+    s.occurrences.push(t); s.projects.add(e.project); if (e.session) s.sessions.add(e.session); if (e.skill) s.skills.add(e.skill); s.summary = e.summary || s.summary; s.scope = e.scope || s.scope;
     by.set(e.fingerprint, s);
   }
   const out = [];
@@ -94,7 +96,7 @@ export function summarize(entries, decisions, now = Date.now()) {
     if (now - last > EXPIRY_DAYS * DAY) reason = 'expired';
     if (d?.decision === 'never') reason = 'never';
     out.push({ fingerprint: s.fingerprint, scope: s.scope, summary: s.summary, occurrences: live.length,
-      projects: [...s.projects].filter(Boolean).sort(), lastSeen: new Date(last).toISOString(), reason });
+      projects: [...s.projects].filter(Boolean).sort(), sessions: s.sessions.size, skills: [...s.skills].sort(), lastSeen: new Date(last).toISOString(), reason });
   }
   // A never decided in triage for a family no single fingerprint named.
   for (const [fp, d] of Object.entries(decisions.fingerprints || {})) {
@@ -113,6 +115,10 @@ function context() {
 }
 
 // The main checkout of a repo or worktree, so a lesson recorded in one worktree shows in the others.
+// A feature map is a skill whose directory holds features/README.md: in a bundle source, or in a
+// repo's own .agents/skills. Triage handles its candidates as map entries, not lessons.
+const isMapSkill = (skill, dirs) => !!skill && dirs.some((d) => d && existsSync(join(d, skill, 'features', 'README.md')));
+
 function mainOf(dir) {
   if (!dir) return null;
   const r = spawnSync('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
@@ -124,7 +130,7 @@ function parse(argv) {
   const o = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--now' || a === '--queue' || a === '--never' || a === '--ran') o[a.slice(2)] = true;
+    if (a === '--now' || a === '--queue' || a === '--never' || a === '--ran' || a === '--rolling') o[a.slice(2)] = true;
     else if (a.startsWith('--')) { const v = argv[i + 1]; if (v == null || v.startsWith('--')) fail(`${a} needs a value`); o[a.slice(2)] = v; i++; }
     else o._.push(a);
   }
@@ -144,7 +150,8 @@ export function run(cmd, o, env = process.env, now = Date.now()) {
     if (ctx.error) fail(ctx.error);
     const entry = { ts: new Date(now).toISOString(), fingerprint: fp, scope: o.scope, summary: o.summary,
       project: ctx.project?.name, root: ctx.project?.root, destination: o.destination || null,
-      status: o.status || 'proposed', source: o.source || 'session' };
+      status: o.status || 'proposed', source: o.source || 'session', ...(o.skill ? { skill: o.skill } : {}),
+      session: o.session || env.CLAUDE_CODE_SESSION_ID || env.CODEX_THREAD_ID || null }; // the session that saw it, the id metrics.mjs files its row under
     const local = join(ctx.stateRoot, 'lessons.jsonl');
     mkdirSync(dirname(local), { recursive: true });
     appendFileSync(local, JSON.stringify(entry) + '\n');
@@ -177,9 +184,16 @@ export function run(cmd, o, env = process.env, now = Date.now()) {
     return { root, pending: pendingRepoLessons(readJsonl(repoLessonsFile(env)), [root, mainOf(root)].filter(Boolean), now) };
   }
   if (cmd === 'known') {
+    // The denominator: metrics.mjs files one row per session, with the skills it used. A lesson
+    // about a skill is judged against the sessions inside the expiry window that used that skill.
+    const rows = readRows(env).filter((r) => now - Date.parse(r.at) <= EXPIRY_DAYS * DAY);
     return summarize(readJsonl(indexFile(env)), decisions, now)
       .filter((s) => (!o.scope || s.scope === o.scope) && (!o.never || s.reason === 'never'))
-      .map(({ fingerprint, scope, summary, occurrences, reason }) => ({ fingerprint, scope, summary, occurrences, reason }));
+      .map(({ fingerprint, scope, summary, occurrences, projects, sessions, skills = [], reason }) => {
+        const skillSessions = skills.length ? new Set(rows.filter((r) => (r.skills || []).some((k) => skills.includes(k))).map((r) => r.session)).size : null;
+        const rate = skillSessions ? Math.round((occurrences / skillSessions) * 100) / 100 : null;
+        return { fingerprint, scope, summary, occurrences, projects, sessions, skills, skillSessions, rate, reason };
+      });
   }
   if (cmd === 'target') {
     if (!o.skill) fail('--skill is required');
@@ -199,7 +213,7 @@ export function run(cmd, o, env = process.env, now = Date.now()) {
     return { skill: o.skill, installed: true, bundle: s.bundle, sourceDir, repo: top || null,
       next: 'a session started in that repo edits the skill on a lesson branch, reviews and lands it; consumers pull the change at their next session start' };
   }
-  if (cmd === 'start') return start({ repo: o.repo || process.cwd(), slug: o.slug, date: o.date, trunk: o.trunk, home: home(env) });
+  if (cmd === 'start') return start({ repo: o.repo || process.cwd(), slug: o.slug, date: o.date, rolling: !!o.rolling, trunk: o.trunk, home: home(env) });
   if (cmd === 'open') {
     const repos = o.repo ? o.repo.split(',') : Object.values(readJson(join(home(env), 'installs.json'), {}).sources || {});
     return { branches: open({ repos }) };
@@ -227,7 +241,7 @@ export function run(cmd, o, env = process.env, now = Date.now()) {
     if (w.lane === 'now') {
       const launcher = pickLauncher(ctx.adapters, machine);
       const bundle = sources.core && join(dirname(sources.core), 'launchers');
-      return { ...out, launch: launchFor({ launcher, skillsDirs: [o['skills-dir'] || SKILLS_DIR, bundle], repo, prompt, agent }) };
+      return { ...out, launch: launchFor({ launcher, skillsDirs: [o['skills-dir'] || SKILLS_DIR, bundle], repo, prompt, agent, title: `lesson · ${o.skill || basename(repo)}` }) };
     }
     return { ...out, next: `queued: the next factory-triage session in ${repo} takes it` };
   }
@@ -241,7 +255,8 @@ export function run(cmd, o, env = process.env, now = Date.now()) {
       const repo = own || sourceRepo(sc, sources);
       const agent = pickAgent(machine, { repoAdapters: repo && readJson(join(repo, '.agents/factory-metadata', 'project.json'), {}).adapters, env });
       return { scope: sc, repo, queued: items.length, oldestDays: items.length ? Math.max(...items.map((c) => c.ageDays)) : null,
-        candidates: items.map(({ file, kind, skill, summary, lane, ageDays }) => ({ file, kind, skill, summary, lane, ageDays })),
+        candidates: items.map(({ file, kind, skill, summary, lane, ageDays }) => ({ file, kind, skill, summary, lane, ageDays,
+          ...(isMapSkill(skill, [...Object.values(sources), repo && join(repo, '.agents/skills')]) ? { map: true } : {}) })),
         ...(repo && items.length ? { start: `cd ${repo} && ${agent.configured ? agent.bin : '<your agent CLI>'}`, prompt: triagePrompt(repo, '', sources, agent) } : {}) };
     });
     const branches = open({ repos: Object.values(sources) }).map(({ repo, branch, commits, worktree }) => ({ repo, branch, commits: commits.length, worktree }));

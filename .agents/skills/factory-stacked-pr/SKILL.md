@@ -1,6 +1,6 @@
 ---
 name: factory-stacked-pr
-description: 'Create, maintain, and land a stack of dependent pull requests. Use GitHub''s `gh stack` extension where the host supports it; otherwise chain base branches by hand. Covers the two failure modes that make a hand-rolled stack look fine while it is broken: CI that never runs because of a base-branch trigger filter, and a squash-merged parent that strands the child''s commits off trunk. Triggers on "stack this PR", "stacked PR", "stack on top of", "split this into dependent PRs", "PR 2 of 3", "my parent PR merged, now what", "restack", "retarget the PR".'
+description: 'Create, maintain, and land a stack of dependent pull requests, with GitHub''s `gh stack` where the host has it, else chained base branches. Covers CI that never runs because of a base-branch filter, a squash-merged parent that strands the child, and a child whose diff bloats after its parent is rebased. Triggers on "stack this PR", "stacked PR", "stack on top of", "split into dependent PRs", "PR 2 of 3", "my parent PR merged", "restack", "retarget the PR", "re-merge the parent".'
 user_invocable: true
 ---
 
@@ -159,6 +159,41 @@ cd "$TMPDIR/rebase-test" && git cherry-pick <c1> <c2> <c3>   # all exit 0?
 <the repo's test command>
 git worktree remove --force "$TMPDIR/rebase-test"
 ```
+
+## After the parent moves
+
+Re-check every child when its parent is rebased, merged or force-pushed, and again after `gh stack merge`:
+
+```bash
+gh pr view <child> --json baseRefName,changedFiles,mergeStateStatus,mergeable
+git diff --stat origin/<trunk>...<child-branch>
+```
+
+- **A child diff far past its own files** (a 41-file diff on a 3-file change) means the parent's new commits are not in the child's history. Merge the new parent, or `origin/<trunk>` once the parent has landed, into the child: a merge commit, not a rebase. Run the suite and push.
+- **A merge is what GitHub itself does.** Its Update branch button writes `Merge branch '<base>' into <head>` with GitHub as committer. The stack page's "Rebase stack" rewrites the child's history, so use it only with the user's yes.
+- **Where force-push is off the table**, build that merge with `git commit-tree <merged tree> -p <child head> -p <new parent head>` and fast-forward the branch to it.
+- **Every PR in the stack gets its own `mergeable` and `mergeStateStatus` read** after a split or a merge (`CONFLICTING` or `DIRTY` on a lower PR hides behind a green top one; the field values are defined in `factory-pr-ci-monitor`'s tick step 1), and `factory-pr-ci-monitor` watches all of them, not just the top.
+
+## One writer per branch
+
+Every brief for a session that touches a stack carries an `owns:` line: its worktree, its branch, its slot. A brief written by hand (an `hc run` worker, a plan-tracked session) also makes the worker claim that branch first, with `stack.mjs claim` below, so a conductor on the same stack finds it. Only the session that owns a child's worktree merges its base in; any other session reads and reports. Two sessions writing one branch leave HEAD and `origin` out of step, and the loser finds a foreign commit at push time.
+
+The **stack ledger** makes that line checkable. `scripts/stack.mjs` keeps one claim per branch (owner, base, PR) and an event log in the repo's shared state, so the sessions on one stack find each other without scanning terminals:
+
+```bash
+S() { node .agents/skills/factory-stacked-pr/scripts/stack.mjs "$@"; }   # a function: zsh doesn't word-split a variable
+S claim --branch <mine> --owner <tag> --base <parent> --pr <N>   # when the branch is cut; again to refresh
+S peers --branch <mine>                 # the parent's owner and every child based on mine
+S guard --branch <b> --owner <tag>      # before a commit or push: exit 1 when someone else owns it
+S event --branch <mine> --owner <tag> pushed --head <sha>    # after a push; merging --method squash before landing
+S since --branch <parent> --seen <sha>  # what the parent did since the head you last merged
+```
+
+The owner tag is whatever finds the session again: a conductor's slug, or `hc:<terminal>`. A refused claim means another session owns the branch: ask the user before `--takeover --why`. Git refs, not the log, say whether the parent moved; the log says who moved it and what's coming.
+
+## Shared checkout: stage what you mean
+
+Before every commit in a checkout another session also uses, run `git diff --cached --name-only` and compare it to the files you meant to commit. A file another session staged rides along into your commit. Unstage it (`git restore --staged <file>`), or commit with explicit paths.
 
 ## Make the stack legible in the PR body
 

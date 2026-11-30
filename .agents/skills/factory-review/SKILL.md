@@ -1,6 +1,6 @@
 ---
 name: factory-review
-description: Run a semantic code review by dispatching the project's rule-based reviewer personas plus a language-agnostic general reviewer in one parallel batch, merging their findings into one report, and optionally posting the ones you pick to the PR. Use before opening a PR, or to review a branch or someone else's PR. Persona packs add company and product conventions.
+description: Run a semantic code review when the user asks for one or an authorized workflow explicitly enables it. Dispatch the project's rule-based personas and a general reviewer, merge their findings, and optionally post the ones the user picks to the PR.
 user_invocable: true
 ---
 
@@ -59,16 +59,14 @@ Personas come from `review.personas` (`adapters.personas`). With none configured
 
 Dispatch every reviewer directly from this skill, never through another review skill: that adds a second round of scope detection and forces sequential ordering.
 
-Send all selected reviewers in a single message of parallel `Agent` calls, with `run_in_background: false`. Never split the batch. Splitting is the largest avoidable cause of slow runs: a measured 8-reviewer run split 4+4 took about 6 minutes, against about 3.5 for one batch. If the message is too large, drop a conditional reviewer before splitting. `general` is never the one dropped.
+Prepare the selected reviewer prompts together. Start them in fresh contexts, up to the harness's concurrency limit, and fill freed slots from the remaining prompts before reconciling findings. On Claude Code, send one parallel batch of `Agent` calls with `run_in_background: false`. On Codex, use `spawn_agent` with `fork_turns: "none"`; each prompt needs its own artifact paths. Keep `general` in every round.
 
 `references/dispatch.md` has the prompt checklist, which files each reviewer gets, the dependency-context note, hook outputs, and the cross-vendor `general`. Read it before you build prompts.
 
 Before sending, confirm:
 
-1. No reviewer was dispatched earlier in this run. If one was, the batch is already split; stop.
-2. Every `dispatch` persona is in the message, and nothing `skipped` or `gap` is. A skipped persona's absence is correct, not a split.
-3. `run_in_background` is `false`.
-4. If the second-opinion preflight said `ready`, its background Bash call is in the same message. If it said `fallback`, so is the fallback Agent.
+1. Every `dispatch` persona has a prompt and a scheduled slot. Record `skipped` and `gap` from the dispatch plan.
+2. Start a ready second opinion alongside the panel. Schedule a fallback reviewer in the panel when preflight calls for one.
 
 ### What each reviewer is
 
@@ -80,7 +78,7 @@ Before sending, confirm:
 
 Wait for all reviewers. If one has not returned after 10 minutes, proceed without it and record it as a coverage gap.
 
-**Prove sweep coverage first.** Save each reviewer's JSON to `$RUN/reviewers/<persona>.json` (the cross-vendor `general` as `general-<model>.json`). Then run `node .agents/skills/factory-review/scripts/check-sweep-coverage.mjs --hits $RUN/sweep-hits.tsv --reviewers $RUN/reviewers --dispatched <comma-separated personas>`. Every hit needs a `sweep_dispositions` entry from a dispatched owner. A pack may also require the note to name something specific. Exit 1 lists unreviewed or unproven hits: send each owning persona its rows once with SendMessage, overwrite its file with the new return, and check again. Rows still open go in the Coverage table and the verdict. Exit 2 means a return does not match `schemas/reviewer-output.schema.json`: ask that persona again. A clean result with unanswered hits is the failure this step catches.
+**Prove sweep coverage first.** Give each reviewer its output path under `$RUN/reviewers/` (the cross-vendor `general` uses `general-<model>.json`). If the child lacks write access, save its JSON return verbatim there. The reviewer owns its sweep dispositions. Then run `node .agents/skills/factory-review/scripts/check-sweep-coverage.mjs --hits $RUN/sweep-hits.tsv --reviewers $RUN/reviewers --dispatched <comma-separated personas>`. Every hit needs a `sweep_dispositions` entry from a dispatched owner. A pack may also require the note to name something specific. Exit 1 lists unreviewed or unproven hits: send each owning persona its rows once with SendMessage, have it replace its output or save the replacement verbatim, and check again. Rows still open go in the Coverage table and the verdict. Exit 2 means a return does not match `schemas/reviewer-output.schema.json`: ask that persona again. A clean result with unanswered hits is the failure this step catches.
 
 Then merge:
 
@@ -93,6 +91,7 @@ Then merge:
 7. **Agreement boost.** When two or more independent reviewers flag the same issue, add 0.10 confidence (cap 1.0). `general` and the cross-vendor `general` count as two.
 8. **Separate pre-existing** issues.
 9. **Re-review check** (PR targets with earlier comments from this tool). For each earlier `ours_kind: "review"` comment, re-read its line at the current head and decide from the code, never from whether the thread is resolved: `addressed`, `still open`, or `answered` (the author gave a reason that holds). Drop new findings that repeat a still-open comment.
+   **A finding that names a defect class** (a missing guard, an unchecked input, a skipped contract member) widens the next review of the branch: each reviewer's prompt lists the class and asks for its siblings anywhere in the files the diff touches, changed line or not. A sibling outside the diff goes in as a finding with its own line.
 10. **Route by mode.** `comment` findings to the severity tables, `question` to Questions for the Author, `human_eyes` to Needs Human Eyes. Union every persona's `checked_left_alone`.
 11. **Sort.** P0 to P3, then blocking first, then confidence descending, then file, then line.
 
@@ -121,6 +120,17 @@ Only for a GitHub PR target. `references/posting.md` has the full procedure. In 
 - On someone else's PR, post nothing until the user names finding numbers. That selection is the approval. Re-check the head SHA and overlap with existing comments first. Draft each body in the user's voice (`references/comment-voice.md`), then post each into the user's pending review with `node .agents/skills/factory-pr-comment/scripts/post-comment.mjs`. Never submit the review.
 - On the user's own PR, offer `fix <nums>` and make the fixes locally instead of posting.
 - Resolve only our own threads, only on request.
+
+## Rounds
+
+A round is one fresh review of one commit range, run once and then finished. Never resume an earlier review coordinator or reviewer for a new round: a resumed coordinator carries every earlier round's diffs and grows without bound, while a fresh one stays small. Start each round with a new coordinator, and give it the range, the plan path and the open findings from the earlier round.
+
+- **First round on a branch:** the full panel, as above.
+- **Follow-up round:** the range starts where the last reviewed range ended. If its base is not that head, stop and name the commits that would go unreviewed. Add `--follow-up` to `resolve-personas.mjs`, with `$DIFF` built from the new range only. It keeps `general` and the personas whose `paths` gate matches the files in the new range, and skips the rest as `skipped (follow-up round, ...)`.
+- **Larger follow-up:** a range over 3 files or 80 changed lines (the script's `smallRange`) also keeps the personas that matched on a sweep or diff gate, or that have no gate. A smaller range does not.
+- **Open findings:** write them to `$RUN/open-findings.md` (id, file, one line each) and pass the path to every reviewer. Each reviewer checks that every finding is fixed, and reports any that is not, instead of finding it again. Then it reviews the range as fresh code: a fix can add a fault, including in unchanged code the range now reaches, which it reports with `pre_existing: true`. Do not carry findings that were already fixed into the report as new.
+
+Everything else (one batch, merge, report) is unchanged.
 
 ## Notes
 
