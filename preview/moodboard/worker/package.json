@@ -1,0 +1,28 @@
+{
+  "name": "moodboard-preview-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.6",
+  "engines": {
+    "node": ">=24.21.0",
+    "pnpm": ">=10.26.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test proxy.test.ts",
+    "verify": "node verify.mjs",
+    "dev": "node local.mjs"
+  },
+  "dependencies": {
+    "effect": "4.1.6"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@effect/platform-node": "4.1.6",
+    "@types/node": "26.6.11",
+    "alchemy": "2.0.0-beta.87",
+    "sharp": "0.35.6",
+    "typescript": "6.0.3"
+  }
+}

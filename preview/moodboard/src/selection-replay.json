@@ -1,0 +1,20 @@
+[
+  {
+    "_tag": "SetFilter",
+    "activeFilter": "image"
+  },
+  {
+    "_tag": "CanvasPicked",
+    "cardId": "raindrop:896647198"
+  },
+  {
+    "_tag": "PressedEscape"
+  },
+  {
+    "_tag": "CanvasPicked",
+    "cardId": "raindrop:370304615"
+  },
+  {
+    "_tag": "ClickedClose"
+  }
+]

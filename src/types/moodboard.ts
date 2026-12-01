@@ -8,7 +8,7 @@ export interface MoodboardItem {
   tags: string[];
   contentType: ContentType;
   mediaUrl: string;
-  youtubeId?: string;
+  youtubeId?: string | undefined;
   sourceMetadata: {
     originalUrl: string;
     sourceDomain: string;
