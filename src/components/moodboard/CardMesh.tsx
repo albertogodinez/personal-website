@@ -133,7 +133,9 @@ function CardMeshInner({
 
   // Memoize spring config to avoid retargeting when values haven't changed
   const springConfig = useMemo(() => ({
-    position: [layout.x, layout.y, layout.z] as [number, number, number],
+    posX: layout.x,
+    posY: layout.y,
+    posZ: layout.z,
     // Scalars, not a tuple: a tuple spring doesn't type-check as an Euler.
     rotX: layout.rotX,
     rotY: layout.rotY,
@@ -150,7 +152,7 @@ function CardMeshInner({
   const currentFields = useEffectEvent(() => ({ chunkCoords, layout, filterMatch }));
 
   useEffect(() => {
-    if (!meshRef.current || !materialRef.current) return;
+    if (!texture || !meshRef.current || !materialRef.current) return;
 
     registry.set(layoutId, {
       layoutId,
@@ -187,7 +189,9 @@ function CardMeshInner({
   return (
     <animated.mesh
       ref={meshRef}
-      position={spring.position}
+      position-x={spring.posX}
+      position-y={spring.posY}
+      position-z={spring.posZ}
       rotation-x={spring.rotX}
       rotation-y={spring.rotY}
       rotation-z={spring.rotZ}
