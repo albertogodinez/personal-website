@@ -23,6 +23,8 @@ The five canonical triage roles, recorded as a `Status:` line in each issue file
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+Find routes, visitor interactions and code anchors in the [website feature map](.agents/skills/factory-features-personal-website/features/README.md).
+
 ## Verifying visual changes
 
 Use the `verify-site` skill (`.agents/skills/verify-site/`) before claiming a

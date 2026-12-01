@@ -4,7 +4,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## The glossary file is `GLOSSARY.md`
 
-This repo names its domain glossary `GLOSSARY.md`, and a multi-context map `GLOSSARY-MAP.md`. Some installed skills (`domain-modeling`, `setup-matt-pocock-skills`, `triage`, `codebase-design`, `ask-matt`) say `CONTEXT.md` and `CONTEXT-MAP.md`: here, read and write `GLOSSARY.md` and `GLOSSARY-MAP.md` instead, and never create a `CONTEXT.md`. Look a term up with `node .agents/skills/toolkit-glossary/scripts/lookup.mjs <term>`, and check the file with `lookup.mjs --check GLOSSARY.md` after editing it.
+This repo names its domain glossary `GLOSSARY.md`, and a multi-context map `GLOSSARY-MAP.md`. Some installed skills (`domain-modeling`, `setup-matt-pocock-skills`, `triage`) say `CONTEXT.md` and `CONTEXT-MAP.md`: here, read and write `GLOSSARY.md` and `GLOSSARY-MAP.md` instead, and never create a `CONTEXT.md`. Look a term up with `node .agents/skills/factory-glossary/scripts/lookup.mjs <term>`, and check the file with `lookup.mjs --check GLOSSARY.md` after editing it.
 
 ## Before exploring, read these
 
@@ -12,7 +12,7 @@ This repo names its domain glossary `GLOSSARY.md`, and a multi-context map `GLOS
 - **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill creates them lazily when terms or decisions actually get resolved.
 
 ## File structure
 

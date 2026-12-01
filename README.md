@@ -48,12 +48,12 @@ pinned version.
 ## Agent skills
 
 Agent skills live in `.agents/skills/`; `.claude/skills/<name>` links to the same
-files, so Claude Code and Codex use one copy. The skills listed in
-`.ai-toolkit/skills-lock.json` are managed by agent-factory and overwritten on
-update, so make changes to those skills in agent-factory.
-This repo's settings for them are in `.ai-toolkit/project.json`. Refresh skills
-with `node ~/Documents/repos/agent-factory/bin/factory.mjs update`, then check
-the install with `node ~/Documents/repos/agent-factory/bin/factory.mjs doctor`.
+files, so Claude Code and Codex use one copy. Factory-core tracks its skills in
+`.agents/factory-metadata/skills-lock.json` and its settings in
+`.agents/factory-metadata/project.json`. The root `skills-lock.json` tracks third-party skills.
+The website feature map and `verify-site` are maintained here.
+Update the factory skills with `node ../factory-core/bin/factory.mjs update`
+and check the installation with `node ../factory-core/bin/factory.mjs doctor`.
 
 ## Troubleshooting
 

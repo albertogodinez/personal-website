@@ -9,7 +9,7 @@ Proof for a visual change is a screenshot of the real page, never a passing buil
 
 ## Steps
 
-1. **Find the feature.** Look it up in [`references/features/README.md`](references/features/README.md) to get its route and how a visitor reaches it. Done when you know the route(s) your change touches.
+1. **Find the feature.** Look it up in [the website feature index](../factory-features-personal-website/features/README.md) to get its route and how a visitor reaches it. Done when you know the route(s) your change touches.
 2. **Look at it.** `pnpm verify:site shot <route>` (add `--mode prod`, `--viewport mobile`, `--theme dark` as needed) and read the PNG it prints. Done when the screenshot shows the change you intended, in each viewport and theme the change can affect.
 3. **Prove parity.** `pnpm verify:site parity` builds, screenshots every route × viewport × theme on dev and on `dist/`, and pixel-diffs each pair. Pass `--no-build` only when `dist/` was built from the current tree. Done when it exits 0. On a FAIL, open the `.diff.png` beside it (red = mismatch) and fix the cause rather than raising `--max-diff`.
 4. **Show the evidence.** Attach or name the screenshots from `.verify/<run-id>/` in your reply or PR.
@@ -23,4 +23,4 @@ Proof for a visual change is a screenshot of the real page, never a passing buil
 
 ## Keep the Feature Map current
 
-When you add, remove, or move a page or a visitor-facing feature, update `references/features/README.md` in the same change. Routes themselves are derived from `src/pages` (`pnpm verify:site routes`), so the map records only what the filesystem can't: what each page is for and how to reach its features.
+When a page or visitor interaction changes, update its entry in the [website feature map](../factory-features-personal-website/features/README.md) and run `node .agents/skills/factory-feature-map/scripts/check-map.mjs --strict`.
