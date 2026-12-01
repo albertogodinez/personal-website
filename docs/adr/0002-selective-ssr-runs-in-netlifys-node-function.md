@@ -8,4 +8,4 @@ No adapter flag is involved. `@astrojs/netlify` v7 has no `edgeFunctions` option
 
 Proxy responses pay a cold start and are served from one region rather than the edge, which is acceptable because responses are immutable and cached for a year.
 
-The same constraint blocks the planned move to Cloudflare: the Workers runtime can't load native bindings either, so while this route exists as written, changing hosts is not an adapter swap. That decision is open — see `.scratch/cloudflare-migration/spec.md`, which scopes it to porting the resize onto Cloudflare's image transforms, dropping the resize and accepting the frame-time regression it prevents, or moving media into owned storage first so the proxy is no longer needed at all.
+Cloudflare Workers also lack the native bindings Sharp needs, so the Workers build resizes images through the Cloudflare Images binding. The dedicated Worker passed browser and image checks on its workers.dev hostname. The public domain still uses Netlify's Node function for the image proxy while the registrar transfer and cutover are pending.
