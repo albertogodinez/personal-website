@@ -1,17 +1,25 @@
-# Migrate hosting from Netlify to Cloudflare Pages
+# Migrate Astro hosting from Netlify to Cloudflare Workers
 
 Status: needs-info
 
-Blocked on one decision only a human can make: how the image proxy survives the
-runtime change (see Implementation Decisions → "The image proxy is the migration's
-only real blocker"). Everything else in this spec is settled and ready to build.
+## Resume here
 
-Related prior research:
-`docs/analysis/research-framework-migration-tanstack-cloudflare-local-first.md`
-evaluates a much larger move — Astro to TanStack Start on Cloudflare — and
-deliberately declines to commit to it until someone answers what the site's
-real-time feature would actually be. This spec is the narrow version of the same
-instinct: same Astro site, different host.
+**Current blocker.** Netlify Support asked the domain owner on November 30, 2026 to reply from the email on their Netlify account to confirm the internal transfer. Wait for the owner to reply and Netlify to complete the move. Verify that `albertogodinez.me` appears in the owner's Name.com domain list before editing nameservers.
+
+**Verified and ready.**
+
+- The decision is to keep Astro and React. The Effect UI pilot is complete and its temporary Worker was removed. The hosting migration targets Cloudflare Workers.
+- The full Astro preview and dedicated production Worker both passed browser and image checks. Production Worker `personal-website-astro-production` passed those checks at its [workers.dev URL](https://personal-website-astro-production.alberto-godinez90.workers.dev/). The intended deploy revision is `263a40a5afec481a9f89e4591518cf02a2751e34`. The verification script copied that SHA from the local build record. Remote revision confirmation is pending. The commit is on local branch `migration/astro-cloudflare` in the worktree at `.verify/cloudflare-migration/worktree` relative to the original checkout. The [production Worker checks](../../.verify/cloudflare-migration/production-worker.json) cover the site routes, theme, fonts, memorabilia and real Card picks. The [cover comparison](../../.verify/cloudflare-migration/cover-comparison.json) records 107 Covers that passed HTTP status and image metadata checks, plus the same four fallbacks as the prior workload. The separate browser run decoded two detail images and a fallback.
+- The live domain still uses Netlify DNS and hosting. The apex redirects to `www.albertogodinez.me`. Cloudflare has a pending zone with imported DNS-only records. The owner approved the DNS move and production switch after verification. The [DNS handoff record](../../.verify/cloudflare-migration/production-cutover-status.json) contains both sets of nameservers, the verified temporary web targets, and the production Worker name.
+
+**After Netlify completes the transfer.**
+
+1. In the pending Cloudflare zone, replace the scanned Netlify web A/AAAA addresses with stable DNS-only records before changing delegation. Use an apex flattened CNAME to `apex-loadbalancer.netlify.com` and a `www` CNAME to `albertogodinez.netlify.app`. Both targets were tested over HTTPS with the live hostnames. Recheck the Proton Mail MX, SPF, DKIM, and DMARC records against the existing Netlify zone. Review the scanned ACME challenge TXT as a Netlify-managed validation record. Recheck the parent DS record before changing delegation.
+2. With the site still served by Netlify, set the domain's nameservers in Name.com to `armfazh.ns.cloudflare.com` and `kara.ns.cloudflare.com`. Verify both at the parent delegation and confirm the Cloudflare zone is active. Check the apex redirect, the `www` HTTPS response, and mail DNS again.
+3. Confirm that Cloudflare has active edge certificate coverage for both public hostnames. Then attach them to the verified production Worker and verify HTTPS on each hostname. Preserve the apex-to-`www` redirect, including path and query. Re-run browser and image checks on the public domain. Keep the staged Netlify targets available so they can be restored if routing or TLS fails.
+4. After the public deployment is stable, finish the production deploy workflow from `main`, update the Netlify runtime ADR, and decide when to retire the Netlify project. The tested Worker was deployed from the local migration commit through Alchemy. Automatic Cloudflare deployment from `main` is still pending.
+
+See the earlier [framework migration evaluation](../../docs/analysis/research-framework-migration-tanstack-cloudflare-local-first.md).
 
 ## Problem Statement
 
@@ -30,18 +38,7 @@ Worker dependencies already wired through the codebase.
 
 ## Solution
 
-Move hosting to Cloudflare Pages: swap the Astro adapter, recreate the build and
-environment configuration on Pages, verify visual and functional parity against
-the live Netlify deployment, then cut the domain over and decommission Netlify.
-
-Nothing about the site's behaviour changes. Every route, component, and content
-collection stays identical; a visitor should be unable to tell the migration
-happened. This is a platform move, not a feature change.
-
-The one genuine exception is the image proxy endpoint, which is the only
-server-rendered route in the project and depends on a Node-native image library
-that the Cloudflare Workers runtime cannot load. That route needs a decision
-before this work can start.
+Move the existing Astro site to Cloudflare Workers with static assets and keep Netlify available for rollback during cutover. The routes, components, content collections, and visual design stay the same. The one on-demand route, `/api/proxy-image`, uses the Cloudflare Images binding on Workers and retains the Sharp handler for the Netlify build.
 
 ## User Stories
 
@@ -58,7 +55,7 @@ before this work can start.
 11. As the site owner, I want the production build to succeed with the Cloudflare adapter, so that deploys are not blocked by a build failure.
 12. As the site owner, I want pushing to the main branch to trigger a deploy automatically, so that shipping does not require me to run a command.
 13. As the site owner, I want to preview a production-like build locally before deploying, so that I catch platform-specific breakage before it reaches the domain.
-14. As the site owner, I want environment variables configured on Pages, so that the image CDN integration keeps working.
+14. As the site owner, I want environment variables configured on Workers, so that the image CDN integration keeps working.
 15. As the site owner, I want the Node version pinned in the build settings, so that the deploy environment matches the toolchain I develop against.
 16. As the site owner, I want to compare the new deployment against the old one side by side before cutting DNS, so that I find regressions while rollback is still trivial.
 17. As the site owner, I want Netlify kept alive until the new deployment is verified, so that I can revert by pointing DNS back.
@@ -69,70 +66,13 @@ before this work can start.
 
 ## Implementation Decisions
 
-**Migrate before the Cloudflare-dependent work, not after.** The content pipeline
-and moodboard workstreams are the reason for the move. Doing the migration first
-means those workstreams can assume an R2 binding is simply present, rather than
-being written against Netlify and then ported.
+**Build the existing Astro site for both hosts during migration.** The migration worktree uses `pnpm build` for Netlify and `pnpm build:cloudflare` for Workers. `pnpm preview:cloudflare` runs the Workers build locally. Wrangler defines the Workers settings. Alchemy uploaded the built Astro artifact to the preview and production Workers with the authorized Cloudflare session. The Node, pnpm, and TypeScript 5 pins are preserved.
 
-**Wrangler is the primary tool.** Deployment and local production-like preview go
-through Wrangler rather than the dashboard, giving one CLI across Pages, Workers,
-and R2. Wrangler's Pages dev server replaces the Netlify dev server for local
-production previews; the ordinary Astro dev server is unaffected.
+**Keep static output and one on-demand endpoint.** Astro prerenders the pages. The Workers image proxy derives its allowed URLs from the committed Manifest, retains smaller covers, resizes larger covers to 512 pixels wide, and returns an observable transparent fallback for an upstream failure. This is the planned successor to the Netlify runtime described in [ADR 0002](../../docs/adr/0002-selective-ssr-runs-in-netlifys-node-function.md).
 
-**Static output mode is retained.** The Cloudflare adapter supports Astro's static
-output, so the site's rendering model does not change.
+**Preserve existing caching and CDN behavior.** Astro emitted immutable headers for its hashed assets on the Workers build. The image proxy retains cache headers for successful responses and `no-store` for fallbacks. Keep any existing Cloudinary integration. Moving content to R2 belongs to the content pipeline.
 
-**Drop the on-demand page caching option.** That option is specific to the Netlify
-adapter and has no Cloudflare equivalent. It isn't needed: Pages applies
-long-lived immutable cache headers to Astro's hashed asset directory by default,
-which is the behaviour the option was there to get.
-
-**The image proxy is the migration's only real blocker, and it needs a decision
-before work starts.** The project has exactly one server-rendered route — the
-moodboard's image proxy — and it depends on `sharp`, a Node-native image
-processing library, plus Node's Buffer API. The Cloudflare Workers runtime cannot
-load native bindings, so that route will not run there as written.
-
-This is why the April 2026 planning docs this spec was collapsed from described
-the migration as clean, with "no server state" and "no Netlify-specific features":
-the proxy did not exist when they were written. Those docs were removed when this
-spec replaced them and remain in git history. The same constraint is recorded from
-the hosting side in `docs/adr/0002-selective-ssr-runs-in-netlifys-node-function.md`.
-
-Resolving it means choosing one of:
-
-- Re-implement the resize step on Cloudflare's own image transformation
-  capability, dropping the Node image library entirely. Keeps the proxy's
-  same-origin CORS behaviour, which is the reason it exists, and keeps the
-  bandwidth savings, but is a rewrite of the route's core.
-- Drop the resize and let the proxy pass bytes through unchanged. Simplest, but
-  gives back the bandwidth reduction that removed the texture-decode tail from
-  the canvas's frame times, so the moodboard regresses.
-- Sequence this migration behind the content pipeline. Moving media to R2 makes
-  the images same-origin at rest, which removes the reason the proxy exists at
-  all. Cleanest end state, but inverts the ordering this spec argues for.
-
-This choice is a prerequisite, not an implementation detail: it determines
-whether the migration is an adapter swap or an adapter swap plus a route rewrite.
-
-**No platform-feature migration is required beyond the adapter.** The project has
-no redirects file, no headers file, no platform config file, and uses no forms,
-identity, or edge-function features. The integration is adapter-only.
-
-**Remove the dead build-time environment variable.** The footer reads a
-Netlify-injected build-time variable, and the ambient type declarations declare
-it. Both references go; the footer either loses the build time or sources it from
-a platform-neutral value.
-
-**Keep the image CDN as-is.** The existing Cloudinary integration is not touched
-here. Replacing it with R2 belongs to the content pipeline workstream, and
-bundling the two would make a reversible platform move into an irreversible data
-migration.
-
-**The package manager and Node version are configured explicitly.** Pages
-supports the project's package manager once the install and build commands are
-set explicitly, and the Node version is pinned to match the repo's toolchain
-rather than relying on the platform default.
+**Remove obsolete Netlify settings after cutover.** The existing adapter and build remain useful for rollback. After the Cloudflare deployment is stable, remove unused Netlify references such as the footer's build-time variable and revisit the default hosting configuration.
 
 ## Testing Decisions
 
@@ -147,8 +87,7 @@ to unit test.
 adapter, the type checker passes, and every expected page is present in the build
 output. These are the cheapest signals and gate everything else.
 
-**Local preview verification.** The built output is served through Wrangler's
-Pages dev server and every page loads before anything is deployed.
+**Local preview verification.** Run `pnpm build:cloudflare` and `pnpm preview:cloudflare` to exercise the Astro build in the local Workers runtime.
 
 **Deployed preview verification, against the live Netlify site side by side.**
 This is the load-bearing test and the reason for the pre-cutover preview
@@ -169,9 +108,7 @@ platform-sensitive behaviour:
   card images load — this exercises the proxy route and is where the runtime
   difference will surface if the proxy decision above was wrong.
 
-**Cutover verification.** The custom domain serves the site over a valid
-certificate with no mixed-content warnings, and the pre-cutover checks are
-re-run once against the real domain rather than the preview URL.
+**Cutover verification.** Verify the public hostnames, canonical redirect, and HTTPS after the switch. Repeat the deployed browser checks against the public domain. Screenshot parity masks the canvas, so pick real Cards and decode actual image responses, including the transparent fallback. Verify that the copied mail records remain published.
 
 **Prior art.** The repo's own pre-push rule already prescribes this shape —
 build, then compare the production build against local dev in a browser — so
@@ -182,14 +119,9 @@ environments.
 
 - Any change to the site's features, routes, content, or visual design.
 - Replacing the image CDN with R2. That is the content pipeline workstream.
-- The content pipeline and moodboard canvas workstreams themselves, except where
-  the image proxy decision above forces a sequencing choice between them.
+- Changes to the content pipeline or moodboard canvas beyond the image proxy runtime.
 - Build pipeline changes beyond the adapter swap, environment configuration, and
   the Node version pin.
-- Migrating DNS hosting itself, if the domain's DNS is not already on Cloudflare.
-  Whether this is in scope depends on where DNS lives today, which is an open
-  question the sources never resolved; the cutover assumes DNS records can be
-  pointed at Pages.
 - Adding Cloudflare capabilities the site doesn't use yet: Workers beyond what
   the adapter generates, KV, D1, Durable Objects, or analytics.
 - Performance optimisation. Parity is the goal; if Cloudflare happens to be
