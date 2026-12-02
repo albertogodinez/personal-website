@@ -1,11 +1,11 @@
-# Selective SSR runs in Netlify's Node function, not at the edge
+# Selective SSR uses Cloudflare Workers in production
 
-The site is `output: 'static'` with `prerender = false` on the one route that needs a server (`/api/proxy-image`). That route is bundled into Netlify's Node SSR function, and it must stay there: it uses `sharp` to downscale images, which needs Node-native bindings that Netlify's Deno-based edge runtime cannot load.
+Astro prerenders the site. The one on-demand route, `/api/proxy-image`, runs on `personal-website-astro-production` through the Cloudflare Images binding. The handler serves small Covers at their original dimensions, resizes larger Covers to 512 pixels wide, and returns a transparent fallback with `Cache-Control: no-store` if the upstream image fails. Successful responses are cacheable for seven days.
 
-No adapter flag is involved. `@astrojs/netlify` v7 has no `edgeFunctions` option — a stale note in this repo once claimed otherwise and the config carried a no-op `edgeFunctions: true` for months. If you are reaching for an edge setting to make an API route work, you don't need one.
+The Netlify rollback build runs the same route in its Node SSR function. That implementation uses Sharp's native bindings. The Cloudflare Images binding supplies the resizing operation in Workers.
 
-## Consequences
+## Deployments and rollback
 
-Proxy responses pay a cold start and are served from one region rather than the edge, which is acceptable because responses are immutable and cached for a year.
+`pnpm build:cloudflare` builds the Worker and its static assets. After CI passes on `main`, Wrangler uploads a version labeled with the commit SHA and promotes that exact version. Set the GitHub Actions repository variables `CLOUDFLARE_ACCOUNT_ID` and `PUBLIC_CLOUDINARY_CLOUD_NAME`. Astro embeds the Cloudinary name in the memorabilia bundle at build time. Store `CLOUDFLARE_API_TOKEN` as a repository secret. Cloudflare offers a token scoped to the existing Worker in **Settings → Builds → API token for external CI/CD**.
 
-Cloudflare Workers also lack the native bindings Sharp needs, so the Workers build resizes images through the Cloudflare Images binding. The dedicated Worker passed browser and image checks on its workers.dev hostname. The public domain still uses Netlify's Node function for the image proxy while the registrar transfer and cutover are pending.
+Cloudflare manages the public `www.albertogodinez.me/*` route, HTTPS and apex redirects, and HSTS in the dashboard. Version upload and promotion leave those settings in place. To roll traffic back to Netlify, switch the two retained web CNAMEs to DNS only, then verify the apex redirect, `www` HTTPS, and the image proxy. `pnpm build` continues to produce the Netlify rollback build.
