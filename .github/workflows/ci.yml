@@ -5,11 +5,22 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      PUBLIC_CLOUDINARY_CLOUD_NAME: ${{ vars.PUBLIC_CLOUDINARY_CLOUD_NAME }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       # No `version:` on purpose — the action reads package.json's
       # `packageManager` field, so this cannot drift from the repo's pin.
@@ -44,6 +55,44 @@ jobs:
       # Same command as .husky/pre-push: dev vs production build, pixel-diffed.
       - name: Visual parity
         run: pnpm verify:site parity --no-build
+
+      - name: Build Cloudflare Worker
+        run: pnpm build:cloudflare
+
+      - name: Check Cloudflare upload
+        run: pnpm exec wrangler versions upload --config dist/cloudflare/server/wrangler.json --keep-vars --dry-run
+
+      - name: Check production revision
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: production
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$main_sha" == "$GITHUB_SHA" ]]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy Cloudflare Worker
+        if: steps.production.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${PUBLIC_CLOUDINARY_CLOUD_NAME:?Set the PUBLIC_CLOUDINARY_CLOUD_NAME repository variable}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID repository variable}"
+          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN repository secret}"
+          config=dist/cloudflare/server/wrangler.json
+          upload_output=$(mktemp)
+          WRANGLER_OUTPUT_FILE_PATH="$upload_output" pnpm exec wrangler versions upload \
+            --config "$config" --keep-vars --message "$GITHUB_SHA"
+          version_id=$(jq -ser '
+            [.[] | select(.type == "version-upload" and .version == 1
+              and .worker_name == "personal-website-astro-production") | .version_id]
+            | if length == 1 and (.[0] | type == "string" and length > 0)
+              then .[0] else error("Could not identify the uploaded production Worker version") end
+          ' "$upload_output")
+          pnpm exec wrangler versions deploy --config "$config" "$version_id@100%" --yes
 
       - name: Upload parity screenshots
         if: failure()
