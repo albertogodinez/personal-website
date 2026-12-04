@@ -2,7 +2,7 @@
   "$schema": "./node_modules/oxlint/configuration_schema.json",
 
   // oxlint owns .ts/.tsx only. Biome owns .css and (advisorily) .astro.
-  // See .scratch/linting-guardrail/spec.md for why the split is by file type.
+  // oxlint supplies the React Compiler rules and Biome covers CSS.
   "plugins": ["react", "react-perf", "jsx-a11y", "typescript", "unicorn", "oxc", "import", "promise"],
 
   "categories": {
