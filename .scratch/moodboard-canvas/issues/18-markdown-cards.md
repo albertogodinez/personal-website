@@ -33,3 +33,9 @@ wrong content shape.
 - They are filterable, and their cluster (if any) is large enough to not read
   as an outlier.
 - Content-type derivation for markdown is covered by a test.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open after the [Content sync pipeline](../../content-pipeline/spec.md) supplies actual Markdown Items. The [adapter](../../../src/components/moodboard/data-adapter.ts) and [filter](../../../src/components/moodboard/FilterBar.tsx) handle image, GIF, video, and link Items. The current Manifest produces zero Markdown Items. Use the first real Items to test rendering and filtering across all layout modes.

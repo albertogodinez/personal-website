@@ -31,3 +31,9 @@ deleted source.
 - Any still-dead IDs are recorded here so they are not re-probed blindly later.
 - No new cover URLs are hardcoded per-item unless the general rewrite is
   genuinely impossible.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+The [Dec 2 public replay](../../cloudflare-migration/spec.md#resume-here) and its cover comparison narrow this to one Item. Of the seven IDs above, the current [Manifest](../../../src/content/moodboard/raindrop-collection.json) still has three. The production Image proxy decoded `397697806` and `407278234` and returned `upstream-500` for `495660822`. IDs `559163735`, `769657797`, `807249791`, and `872257170` are absent from the Manifest. Test the direct origin for `495660822` before considering a URL override. The replay establishes neither origin recovery nor a general rewrite.

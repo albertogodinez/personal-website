@@ -49,3 +49,9 @@ All three are visual/interaction changes, which means this needs pre-push steps
 - `pnpm lint` passes with no `prefer-tag-over-role` suppression anywhere.
 - The overlay is visually unchanged against the current build, verified in a
   browser per pre-push steps 3 and 4.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open. The shipped [DetailOverlay](../../../src/components/moodboard/DetailOverlay.tsx) still uses `role="dialog"`, a window Escape listener, and the targeted lint suppression. The public selection replay verifies that Cards open. Native focus behavior, light-dismiss, and visual parity remain acceptance checks for the migration.

@@ -14,7 +14,7 @@ come back — so mirroring is the whole remedy rather than a follow-up to it.
 
 **Mirroring cannot recover the 42 already-dead Instagram covers.** Their URLs
 return 403, so there are no bytes left to copy. Mirroring protects covers that
-still resolve *today* and stops the same loss recurring; the 42 are gone unless
+still resolve _today_ and stops the same loss recurring; the 42 are gone unless
 their source URLs are re-captured from Instagram itself, which is out of scope
 here. Size the ticket against the ~116 live covers, not all 158 items.
 
@@ -35,3 +35,9 @@ here. Size the ticket against the ~116 live covers, not all 158 items.
 - A cover that loads once keeps loading, with no dependency on a third-party
   signature.
 - The proxy's remaining role (if any) is written down.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open under the [Content sync pipeline](../../content-pipeline/spec.md#solution), which owns fetching covers, writing them to R2 and recording the owned URL. The shipped [adapter](../../../src/components/moodboard/data-adapter.ts) still reads the local Manifest and the Cloudflare cutover still resizes third-party covers through the Image proxy. Verify R2 serves the copied covers and settle the proxy's remaining resize role before closing this issue or removing the exclusion in [17](17-retire-expired-media-hosts.md).

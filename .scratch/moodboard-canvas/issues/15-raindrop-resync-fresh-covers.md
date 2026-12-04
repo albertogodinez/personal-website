@@ -35,5 +35,11 @@ drifted since the last sync:
 
 Re-running it is cheap (`pnpm scaffold:raindrop`, and
 `pnpm scaffold:raindrop:dry` to preview) and worth doing whenever the board's
-content drifts. But as a *media-rot remedy* it is a dead end, so it is not a
+content drifts. But as a _media-rot remedy_ it is a dead end, so it is not a
 prerequisite for anything. Ticket 16 no longer waits on it.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Remains closed as `wontfix` for media rot. The September 29 probe recorded here found unchanged cover URLs, and all eight sampled covers still returned HTTP 403. The 42 Items remained excluded. The current [adapter](../../../src/components/moodboard/data-adapter.ts) still excludes that host. [Mirroring](16-mirror-covers-to-owned-storage.md) protects covers that still resolve and does not wait on another Raindrop sync.

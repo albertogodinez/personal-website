@@ -24,3 +24,9 @@ got them. `src/components/moodboard/layouts/clustered.ts` already exports
 - Clustered mode shows connectors between items and their cluster centre.
 - Connectors track cards through mode transitions and filtering.
 - The stats overlay shows no p95 regression in clustered mode.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open. [Clustered layout](../../../src/components/moodboard/layouts/clustered.ts) computes the centres and [MoodboardCanvas](../../../src/components/moodboard/MoodboardCanvas.tsx) renders Cards at those layouts. There is no connector renderer or connector performance evidence.

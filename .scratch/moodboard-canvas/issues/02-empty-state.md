@@ -26,3 +26,9 @@ failed load. This is reachable today: the expired-host exclusion already drops
   message.
 - The adapter's empty case is covered by a test asserting it returns an empty
   list cleanly rather than throwing.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open. [MoodboardCanvas](../../../src/components/moodboard/MoodboardCanvas.tsx) mounts its scene for an empty Item list, and [FilterBar](../../../src/components/moodboard/FilterBar.tsx) still offers filters with zero matches. The current Manifest yields no GIF Items. The empty-board and zero-match messages and adapter test are still owed.

@@ -1,6 +1,6 @@
 # 11 — Derive the chunk throttle from camera velocity
 
-Status: ready-for-agent
+Status: needs-triage
 
 Chunk layout updates are throttled by elapsed time in
 `src/components/moodboard/MoodboardCanvas.tsx`: 100ms when idle, 400ms when a
@@ -26,3 +26,9 @@ as smooth, not merely that it is tidier.
 - Before/after numbers are recorded in the ticket comments.
 - If the velocity-derived version cannot match the current numbers, close this
   as rejected and record why — the existing behaviour is acceptable.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Deferred for a maintainer decision. [MoodboardCanvas](../../../src/components/moodboard/MoodboardCanvas.tsx) still uses 100 ms and 400 ms delays based on time since the last Chunk update. The [performance notes](../../../docs/solutions/architecture-patterns/r3f-performance-diagnostic-path-chunk-canvas-2026-04-23.md) give the original desktop benchmark. Reopen implementation when profiling shows a reproducible streaming problem or the maintainer chooses to compare the two approaches.

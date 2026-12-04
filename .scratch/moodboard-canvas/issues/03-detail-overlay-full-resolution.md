@@ -24,3 +24,9 @@ proxied URL, so opening a card shows a soft, upscaled image.
 - Omitting the new parameter yields exactly today's behaviour.
 - Proxy behaviour is covered by tests for both variants, the fallback pixel,
   and the resize-skip path.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open. [DetailOverlay](../../../src/components/moodboard/DetailOverlay.tsx) requests the same Image proxy URL shape as [CardMesh](../../../src/components/moodboard/CardMesh.tsx). The [Netlify handler](../../../src/pages/api/proxy-image.ts) and the [deployed Workers design](../../cloudflare-migration/spec.md#implementation-decisions) both retain the 512-pixel cap for larger covers. A full-resolution detail variant and tests for both variants remain open. Coordinate with the Cloudflare workstream so the served production handler supports the chosen contract.
