@@ -25,3 +25,9 @@ out and no hover-intent delay is needed.
 - The stats overlay (Shift+D) shows no p95 regression during hover-heavy
   movement.
 - No new per-frame React props were added to the card component.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open. [CardMesh](../../../src/components/moodboard/CardMesh.tsx) switches the pointer cursor and animates the calculated Card layout. The [Card registry frame loop](../../../src/components/moodboard/MoodboardCanvas.tsx) still has no hover-dependent scale. Uniform lift and its hover-heavy p95 measurement remain open.

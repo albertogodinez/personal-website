@@ -22,3 +22,9 @@ cards.
 - Link cards no longer read as broken beside image cards.
 - Whatever heuristic is chosen is expressed as a testable function over item
   data, not inline in the mesh component.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open. The [adapter](../../../src/components/moodboard/data-adapter.ts) uses the stored cover for link Items and does not read `media[]`. Four of the 16 current link Items have a distinct media URL in the [Manifest](../../../src/content/moodboard/raindrop-collection.json). Their visual suitability is unverified. Test those candidates before choosing a fallback or changing how link Cards render.

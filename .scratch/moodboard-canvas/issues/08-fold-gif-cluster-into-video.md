@@ -1,6 +1,6 @@
 # 08 — Fold the gif cluster into video
 
-Status: ready-for-agent
+Status: wontfix
 
 The `gif` content type holds 2 items, so clustered mode shows one tiny outlier
 group beside clusters of dozens. Visually it reads as a mistake.
@@ -21,3 +21,9 @@ group beside clusters of dozens. Visually it reads as a mistake.
 - Clustered mode has no two-item outlier group.
 - The filter bar still behaves sensibly for whatever `gif` now means.
 - Cluster assignment is covered by a test.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Closed for the current Manifest. Running the [adapter](../../../src/components/moodboard/data-adapter.ts) over the [checked-in Manifest](../../../src/content/moodboard/raindrop-collection.json) returned 82 image Items, 18 video Items, 16 link Items, and zero GIF Items. [Cluster assignment](../../../src/components/moodboard/layouts/clustered.ts) still reserves a separate GIF group, and the GIF filter remains. Revisit group assignment if a small GIF group actually reappears. Zero-match messaging is tracked in [02](02-empty-state.md).

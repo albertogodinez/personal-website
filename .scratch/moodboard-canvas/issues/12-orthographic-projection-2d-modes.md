@@ -1,6 +1,6 @@
 # 12 — Flatten projection for clustered and timeline modes
 
-Status: ready-for-agent
+Status: needs-triage
 
 Clustered and timeline are conceptually flat layouts but still render through a
 perspective camera, so cards at the edge of the viewport skew. The intended
@@ -25,3 +25,9 @@ defect. Confirm it is still wanted before building it.
 - Cards at the viewport edge read as straight-on in clustered and timeline.
 - Infinite mode's perspective depth is unchanged.
 - Transitions in both directions are smooth, with no visible pop.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Deferred for a maintainer decision. [MoodboardCanvas](../../../src/components/moodboard/MoodboardCanvas.tsx) still uses a perspective camera and [CameraRig](../../../src/components/moodboard/CameraRig.tsx) changes position on layout mode transitions. Confirm the edge skew is worth addressing before changing the projection.

@@ -1,6 +1,6 @@
 # 17 — Remove the expired-host exclusion from the adapter
 
-Status: ready-for-agent
+Status: needs-triage
 Blocked by: 16
 
 `src/components/moodboard/data-adapter.ts` drops items whose cover matches
@@ -43,3 +43,9 @@ Decide which this ticket actually means before starting:
 - The board renders that full set with no blank cards.
 - The adapter's item count is covered by a test asserting it no longer filters
   by host.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open. The [adapter](../../../src/components/moodboard/data-adapter.ts) still excludes 42 Instagram-hosted Items from the current 158-Item [Manifest](../../../src/content/moodboard/raindrop-collection.json). [16](16-mirror-covers-to-owned-storage.md) must first protect covers with surviving source bytes. The maintainer still needs to decide whether to keep the exclusion, remove the affected Items from the Manifest, or source replacements. Keep the exclusion while that choice is pending.

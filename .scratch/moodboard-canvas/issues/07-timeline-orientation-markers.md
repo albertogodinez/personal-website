@@ -23,3 +23,9 @@ period you are looking at, and no way to see the whole span.
 - Marker positions match the cards they sit beside.
 - Marker generation is covered by a test against the layout module's pure
   output.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open. [calculateTimelineLayout](../../../src/components/moodboard/layouts/timeline.ts) returns Card layouts ordered by date. [MoodboardCanvas](../../../src/components/moodboard/MoodboardCanvas.tsx) renders those Cards without date markers, and [CameraRig](../../../src/components/moodboard/CameraRig.tsx) enters timeline mode at a fixed home. Date markers, an overview, and a marker test remain open.

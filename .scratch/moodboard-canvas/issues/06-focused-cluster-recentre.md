@@ -24,3 +24,9 @@ just filtered for. The original mockup zoomed the camera to the focused group.
 - Filtering to one type brings that cluster to the camera smoothly.
 - Clearing the filter returns to the clustered home position.
 - Filter changes in infinite and timeline modes are unaffected.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open. [calculateClusteredLayout](../../../src/components/moodboard/layouts/clustered.ts) tightens the filtered cluster around its existing centre. [CameraRig](../../../src/components/moodboard/CameraRig.tsx) starts its home transition on layout mode changes only. The filter-driven camera move and clearing behavior remain open.

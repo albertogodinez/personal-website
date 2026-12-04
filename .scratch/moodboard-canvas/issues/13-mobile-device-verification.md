@@ -1,6 +1,6 @@
 # 13 — Verify touch, pinch and 60fps on a real device
 
-Status: ready-for-agent
+Status: ready-for-human
 
 Mobile touch and pinch are implemented in
 `src/components/moodboard/CameraRig.tsx` but have never been run on a physical
@@ -27,3 +27,9 @@ limits.
 - Drag, pinch and tap are confirmed working on at least one real phone.
 - A frame-rate number is recorded against the 60fps target — including if it
   misses, in which case open a follow-up ticket rather than fixing it here.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+Open for a maintainer with a physical phone. [CameraRig](../../../src/components/moodboard/CameraRig.tsx) implements touch drag and pinch. The [older performance benchmark](../../../docs/testing/performance-benchmark.md#known-performance-characteristics) lists 45–55 FPS on an iPhone 14 for the April configuration, without a current gesture run, phone OS, browser, or per-gesture measurements. The browser replay and mobile-sized parity captures do not supply those measurements. Test pan, pinch, tap, and controls on current production and record the device details and observed frame rate.

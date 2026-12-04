@@ -1,7 +1,8 @@
-# 14 — Production build parity check before merge
+# 14 — Verify Moodboard interactions across dev and production
 
 Status: ready-for-agent
-Blocked by: 13
+
+## Historical merge gate
 
 This repo's `AGENTS.md` requires that a production build be compared against
 the local dev server before pushing to main. That check is still owed for the
@@ -29,3 +30,9 @@ lands and after device verification.
 - Production output matches dev for all three modes and the overlay.
 - No console errors in the production build.
 - Screenshots and any differences found are recorded in the ticket comments.
+
+## Comments
+
+### 2026-12-04 closeout audit
+
+The original merge gate is complete. [CI](../../../.github/workflows/ci.yml) and the [pre-push hook](../../../.husky/pre-push) now run the production build and dev/production visual comparison. [verify-site](../../../src/scripts/verify-site.ts) hides the canvas during parity, and its local static production server does not serve the deployed Image proxy. The [Dec 2 public Cloudflare replay](../../cloudflare-migration/spec.md#resume-here) exercised filtering, Card selection and proxied covers on production. Keep this issue open for the remaining comparison: drive all three layout modes and the detail overlay in dev and the deployed build, capture the visible canvas and record console errors. That desktop check can run independently of [physical-phone measurements](13-mobile-device-verification.md).
