@@ -52,12 +52,16 @@
     "typescript": "^5.9.3"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@astrojs/cloudflare": "14.4.9",
     "@biomejs/biome": "2.6.9",
+    "@effect/platform-node": "4.2.0",
     "@trivago/prettier-plugin-sort-imports": "^6.0.3",
     "@types/node": "^26.6.11",
     "@types/pngjs": "6.0.5",
     "@types/three": "0.187.0",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0",
     "husky": "^9.1.7",
     "oxlint": "1.96.0",
     "pixelmatch": "8.0.0",

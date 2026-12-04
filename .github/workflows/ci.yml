@@ -45,7 +45,7 @@ jobs:
 
       # Full build (astro check + astro build). /moodboard renders from the
       # committed src/content/moodboard/raindrop-collection.json, so no
-      # RAINDROP_* secrets are needed. Netlify still builds and deploys main.
+      # RAINDROP_* secrets are needed.
       - name: Build
         run: pnpm build
 
@@ -59,8 +59,8 @@ jobs:
       - name: Build Cloudflare Worker
         run: pnpm build:cloudflare
 
-      - name: Check Cloudflare upload
-        run: pnpm exec wrangler versions upload --config dist/cloudflare/server/wrangler.json --keep-vars --dry-run
+      - name: Check Alchemy release inputs
+        run: node alchemy.run.ts
 
       - name: Check production revision
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -82,17 +82,7 @@ jobs:
           : "${PUBLIC_CLOUDINARY_CLOUD_NAME:?Set the PUBLIC_CLOUDINARY_CLOUD_NAME repository variable}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID repository variable}"
           : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN repository secret}"
-          config=dist/cloudflare/server/wrangler.json
-          upload_output=$(mktemp)
-          WRANGLER_OUTPUT_FILE_PATH="$upload_output" pnpm exec wrangler versions upload \
-            --config "$config" --keep-vars --message "$GITHUB_SHA"
-          version_id=$(jq -ser '
-            [.[] | select(.type == "version-upload" and .version == 1
-              and .worker_name == "personal-website-astro-production") | .version_id]
-            | if length == 1 and (.[0] | type == "string" and length > 0)
-              then .[0] else error("Could not identify the uploaded production Worker version") end
-          ' "$upload_output")
-          pnpm exec wrangler versions deploy --config "$config" "$version_id@100%" --yes
+          pnpm exec alchemy deploy --stage production --yes --no-input
 
       - name: Upload parity screenshots
         if: failure()
