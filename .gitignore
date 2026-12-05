@@ -34,7 +34,6 @@ raindrop/
 # verify-site screenshots and reports
 .verify/
 
-# Cloudflare local runtime state
 .wrangler/
 .dev.vars
 .dev.vars.*

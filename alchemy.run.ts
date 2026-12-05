@@ -56,7 +56,6 @@ export default Alchemy.Stack(
       bundle: false,
       rules: [{ globs: moduleGlobs }],
       env: { IMAGES: Cloudflare.Images.Images('IMAGES') },
-      // A version of an existing script has no ownership of its routes or DNS.
       version: { parent: workerName, traffic: 100, message: sourceSha }
     });
 
