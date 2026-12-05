@@ -33,3 +33,7 @@ raindrop/
 
 # verify-site screenshots and reports
 .verify/
+
+.wrangler/
+.dev.vars
+.dev.vars.*

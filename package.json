@@ -12,7 +12,8 @@
     "start": "astro dev",
     "build": "astro check && astro build",
     "typecheck": "astro check",
-    "lint": "oxlint && biome lint .",
+    "lint": "pnpm lint:comments && oxlint && biome lint .",
+    "lint:comments": "node src/scripts/lint-deployment-comments.mjs",
     "lint:fix": "oxlint --fix && biome lint --write .",
     "lint:astro": "biome lint . --config-path=./biome.astro.jsonc",
     "preview": "node ./src/scripts/verify-site.ts serve",
@@ -20,7 +21,9 @@
     "astro": "astro",
     "scaffold:raindrop": "node ./src/scripts/scaffold-raindrop.ts",
     "scaffold:raindrop:dry": "node ./src/scripts/scaffold-raindrop.ts --dry-run",
-    "prepare": "husky"
+    "prepare": "husky",
+    "build:cloudflare": "astro check --config astro.config.cloudflare.mjs && astro build --config astro.config.cloudflare.mjs",
+    "preview:cloudflare": "astro preview --config astro.config.cloudflare.mjs"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.12",
@@ -50,17 +53,25 @@
     "typescript": "^5.9.3"
   },
   "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@astrojs/cloudflare": "14.4.9",
     "@biomejs/biome": "2.6.9",
+    "@effect/platform-node": "4.2.0",
     "@trivago/prettier-plugin-sort-imports": "^6.0.3",
     "@types/node": "^26.6.11",
     "@types/pngjs": "6.0.5",
     "@types/three": "0.187.0",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0",
     "husky": "^9.1.7",
+    "oxc-parser": "0.161.0",
     "oxlint": "1.96.0",
     "pixelmatch": "8.0.0",
     "playwright": "1.65.1",
     "pngjs": "7.0.0",
     "prettier": "^3.10.1",
-    "prettier-plugin-astro": "^1.1.2"
+    "prettier-plugin-astro": "^1.1.2",
+    "wrangler": "4.169.1",
+    "yaml": "2.9.1"
   }
 }

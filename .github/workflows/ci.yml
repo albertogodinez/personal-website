@@ -5,14 +5,23 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   verify:
     runs-on: ubuntu-latest
+    env:
+      PUBLIC_CLOUDINARY_CLOUD_NAME: ${{ vars.PUBLIC_CLOUDINARY_CLOUD_NAME }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      # No `version:` on purpose — the action reads package.json's
-      # `packageManager` field, so this cannot drift from the repo's pin.
       - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v7
@@ -22,28 +31,49 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # oxlint on .ts/.tsx, Biome on .css. Both must pass.
       - name: Lint
         run: pnpm lint
 
-      # Advisory only: Biome's Astro support is experimental, so it must never
-      # gate CI. Remove `continue-on-error` when it reaches stable support.
       - name: Lint .astro (advisory)
         run: pnpm lint:astro
         continue-on-error: true
 
-      # Full build (astro check + astro build). /moodboard renders from the
-      # committed src/content/moodboard/raindrop-collection.json, so no
-      # RAINDROP_* secrets are needed. Netlify still builds and deploys main.
       - name: Build
         run: pnpm build
 
       - name: Install Chromium for verify-site
         run: pnpm exec playwright install --with-deps chromium
 
-      # Same command as .husky/pre-push: dev vs production build, pixel-diffed.
       - name: Visual parity
         run: pnpm verify:site parity --no-build
+
+      - name: Build Cloudflare Worker
+        run: pnpm build:cloudflare
+
+      - name: Check Alchemy release inputs
+        run: node alchemy.run.ts
+
+      - name: Check production revision
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: production
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$main_sha" == "$GITHUB_SHA" ]]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy Cloudflare Worker
+        if: steps.production.outputs.deploy == 'true'
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${PUBLIC_CLOUDINARY_CLOUD_NAME:?Set the PUBLIC_CLOUDINARY_CLOUD_NAME repository variable}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set the CLOUDFLARE_ACCOUNT_ID repository variable}"
+          : "${CLOUDFLARE_API_TOKEN:?Set the CLOUDFLARE_API_TOKEN repository secret}"
+          pnpm exec alchemy deploy --stage production --yes --no-input
 
       - name: Upload parity screenshots
         if: failure()
@@ -51,5 +81,4 @@ jobs:
         with:
           name: verify-site
           path: .verify/
-          # .verify is a dot-directory, which upload-artifact skips by default.
           include-hidden-files: true
