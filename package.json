@@ -12,7 +12,8 @@
     "start": "astro dev",
     "build": "astro check && astro build",
     "typecheck": "astro check",
-    "lint": "oxlint && biome lint .",
+    "lint": "pnpm lint:comments && oxlint && biome lint .",
+    "lint:comments": "node src/scripts/lint-deployment-comments.mjs",
     "lint:fix": "oxlint --fix && biome lint --write .",
     "lint:astro": "biome lint . --config-path=./biome.astro.jsonc",
     "preview": "node ./src/scripts/verify-site.ts serve",
@@ -63,12 +64,14 @@
     "alchemy": "2.0.0-beta.88",
     "effect": "4.2.0",
     "husky": "^9.1.7",
+    "oxc-parser": "0.161.0",
     "oxlint": "1.96.0",
     "pixelmatch": "8.0.0",
     "playwright": "1.65.1",
     "pngjs": "7.0.0",
     "prettier": "^3.10.1",
     "prettier-plugin-astro": "^1.1.2",
-    "wrangler": "4.169.1"
+    "wrangler": "4.169.1",
+    "yaml": "2.9.1"
   }
 }
