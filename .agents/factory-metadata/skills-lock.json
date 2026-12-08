@@ -328,6 +328,14 @@
       "skillPath": "bundles/core/factory-conductor/SKILL.md",
       "sourceRev": "196be66",
       "computedHash": "167f807efda754e759500b400a2aec6d41e5d4eda725f4d9be425a825f4812cc"
+    },
+    "factory-architecture-audit": {
+      "source": "factory-core",
+      "sourceType": "local",
+      "bundle": "core",
+      "skillPath": "bundles/core/factory-architecture-audit/SKILL.md",
+      "sourceRev": "36d9f99",
+      "computedHash": "bfa49c1f4bec52cafdd7deaea8609d32d39661971446c6d157c56907f59085e4"
     }
   },
   "mode": "commit",
