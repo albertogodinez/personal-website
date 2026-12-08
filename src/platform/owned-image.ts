@@ -3,7 +3,7 @@ import type { BucketObject } from '../content-pipeline/r2';
 
 type OutputFormat = 'image/avif' | 'image/webp' | 'image/jpeg';
 export type ImagesBinding = {
-  info(body: ReadableStream<Uint8Array>): Promise<{ width: number } | { format: 'image/svg+xml' }>;
+  info(body: ReadableStream<Uint8Array>): Promise<{ width: number; height?: number } | { format: 'image/svg+xml' }>;
   input(body: ReadableStream<Uint8Array>): {
     transform(options: { width: number }): {
       output(options: { format: OutputFormat; quality: number }): Promise<{ response(): Response }>;
