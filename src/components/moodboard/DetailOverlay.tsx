@@ -1,11 +1,11 @@
 import { useStore } from '@nanostores/react';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { $selectedCard } from './stores';
-import { getMoodboardItems } from './data-adapter';
+import { itemCoverUrl, useMoodboardItems } from './runtime-items';
 
 export default function DetailOverlay() {
   const selectedCardId = useStore($selectedCard);
-  const items = useMemo(() => getMoodboardItems(), []);
+  const items = useMoodboardItems();
   const selectedItem = items.find((item) => item.id === selectedCardId);
 
   useEffect(() => {
@@ -83,7 +83,7 @@ export default function DetailOverlay() {
             </div>
           ) : (
             <img
-              src={`/api/proxy-image?url=${encodeURIComponent(selectedItem.mediaUrl)}`}
+              src={itemCoverUrl(selectedItem)}
               alt={selectedItem.title}
             />
           )}

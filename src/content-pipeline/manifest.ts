@@ -8,7 +8,7 @@ export type Cover =
   | { state: 'owned'; hash: string; sourceHash: string; type: CoverType };
 export type StoredItem = { item: MoodboardItem; cover: Cover; sourceUpdated: string };
 export type StoredManifest = { version: 1; lastSync: string; items: StoredItem[] };
-export type ManifestPointer = { version: 1; generation: string };
+export type ManifestPointer = { version: 1; generation: string; previous?: string };
 
 const contentTypes = new Set(['image', 'gif', 'video', 'link', 'markdown']);
 export const pointerKey = 'manifests/current.json';
@@ -44,7 +44,8 @@ export async function sha256(value: string | ArrayBuffer) {
 export function parsePointer(value: unknown): ManifestPointer {
   const raw = record(value);
   if (raw?.version !== 1 || !isHash(raw.generation)) throw new Error('Invalid Manifest pointer');
-  return { version: 1, generation: raw.generation };
+  if (raw.previous !== undefined && !isHash(raw.previous)) throw new Error('Invalid previous Manifest generation');
+  return { version: 1, generation: raw.generation, previous: raw.previous };
 }
 
 function isItem(value: unknown): value is MoodboardItem {

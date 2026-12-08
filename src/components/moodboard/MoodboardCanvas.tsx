@@ -4,7 +4,7 @@ import { useStore } from '@nanostores/react';
 import { useMemo, useEffect, useRef, memo, useCallback, useState, type CSSProperties } from 'react';
 import CameraRig from './CameraRig';
 import CardMesh, { type CardEntry } from './CardMesh';
-import { getMoodboardItems } from './data-adapter';
+import { itemCoverUrl, useMoodboardItems } from './runtime-items';
 import { $mode, $activeFilter, $selectedCard, $debugMode, $cameraChunk, $cardsRendered, $activeChunks } from './stores';
 import { generateChunkLayouts, chunkKey } from './layouts/infinite';
 import { calculateClusteredLayout } from './layouts/clustered';
@@ -75,17 +75,11 @@ const MemoizedCard = memo(function MemoizedCard({
   handleCardClick: (id: string) => void;
   registry: Map<string, CardEntry>;
 }) {
-  // Memoize proxiedUrl to avoid rebuilding URL string every render
-  const proxiedUrl = useMemo(
-    () => `/api/proxy-image?url=${encodeURIComponent(item.mediaUrl)}`,
-    [item.mediaUrl]
-  );
-
   return (
     <CardMesh
       key={layoutId}
       layout={layout}
-      imageUrl={proxiedUrl}
+      imageUrl={itemCoverUrl(item)}
       onClick={() => handleCardClick(layoutId)}
       filterMatch={filterMatch}
       layoutId={layoutId}
@@ -176,11 +170,12 @@ export default function MoodboardCanvas() {
   const debugMode = useStore($debugMode);
   const cameraChunk = useStore($cameraChunk);
 
-  const items = useMemo(() => getMoodboardItems(), []);
+  const items = useMoodboardItems();
 
   // Infinite mode's chunk map. Kept up to date in every mode, so switching
   // back to infinite renders the right chunks immediately.
-  const [chunkMap, setChunkMap] = useState(() => applyChunkDelta(new Map(), cameraChunk, items));
+  const [chunks, setChunks] = useState(() => ({ items, map: applyChunkDelta(new Map(), cameraChunk, items) }));
+  const chunkMap = chunks.items === items ? chunks.map : applyChunkDelta(new Map(), cameraChunk, items);
   const lastChunkUpdateRef = useRef(0);
 
   useEffect(() => {
@@ -191,7 +186,10 @@ export default function MoodboardCanvas() {
     const throttleMs = timeSinceLastUpdate < 200 ? 400 : 100;
 
     const timeoutId = setTimeout(() => {
-      setChunkMap((prev) => applyChunkDelta(prev, cameraChunk, items));
+      setChunks((previous) => {
+        const map = applyChunkDelta(previous.items === items ? previous.map : new Map(), cameraChunk, items);
+        return map === previous.map ? previous : { items, map };
+      });
       lastChunkUpdateRef.current = Date.now();
     }, throttleMs);
 

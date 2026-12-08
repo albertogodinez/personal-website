@@ -16,21 +16,24 @@ export async function readGeneration(bucket: ContentBucket, generation: string) 
 export async function readCurrent(bucket: ContentBucket) {
   const object = await bucket.get(pointerKey);
   if (!object) return null;
-  const { generation } = parsePointer(await object.json());
+  const { generation, previous } = parsePointer(await object.json());
   const manifest = await readGeneration(bucket, generation);
-  return { manifest, generation, etag: object.etag };
+  return { manifest, generation, previous, etag: object.etag };
 }
 
-export async function repoint(bucket: ContentBucket, generation: string, expectedEtag?: string) {
-  return bucket.put(pointerKey, JSON.stringify({ version: 1, generation }), {
+async function repoint(bucket: ContentBucket, generation: string, current: Awaited<ReturnType<typeof readCurrent>>) {
+  return bucket.put(pointerKey, JSON.stringify({ version: 1, generation, previous: current?.generation }), {
     httpMetadata: json,
-    onlyIf: expectedEtag === undefined ? { etagDoesNotMatch: '*' } : { etagMatches: expectedEtag },
+    onlyIf: current ? { etagMatches: current.etag } : { etagDoesNotMatch: '*' },
   });
 }
 
 export async function rollback(bucket: ContentBucket, generation: string, expectedEtag: string) {
+  const current = await readCurrent(bucket);
+  if (current?.etag !== expectedEtag) return false;
+  if (current.generation === generation) return true;
   await readGeneration(bucket, generation);
-  return Boolean(await repoint(bucket, generation, expectedEtag));
+  return Boolean(await repoint(bucket, generation, current));
 }
 
 export type ItemChange = Omit<StoredItem, 'cover'> & { cover?: StoredItem['cover'] };
@@ -72,7 +75,7 @@ export async function publish(bucket: ContentBucket, changes: ItemChange[], now:
       httpMetadata: json,
       onlyIf: { etagDoesNotMatch: '*' },
     });
-    if (await repoint(bucket, generation, current?.etag)) {
+    if (await repoint(bucket, generation, current)) {
       return { generation, lastPublished: now, counts, dryRun };
     }
   }

@@ -12,11 +12,14 @@ export default defineConfig({
       name: 'content-staging-routes',
       hooks: {
         'astro:config:setup': ({ injectRoute }) => {
-          injectRoute({
-            pattern: '/api/memorabilia-image/[id]/[hash]',
-            entrypoint: new URL('./src/platform/memorabilia-image.ts', import.meta.url),
-            prerender: false,
-          });
+          const routes = [
+            ['/api/memorabilia-image/[id]/[hash]', './src/platform/memorabilia-image.ts'],
+            ['/api/moodboard-manifest', './src/platform/moodboard-manifest.ts'],
+            ['/api/moodboard-cover/[hash]', './src/platform/moodboard-cover.ts'],
+          ];
+          for (const [pattern, entrypoint] of routes) {
+            injectRoute({ pattern, entrypoint: new URL(entrypoint, import.meta.url), prerender: false });
+          }
         },
       },
     },
