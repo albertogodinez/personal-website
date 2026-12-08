@@ -30,7 +30,7 @@ interface CardMeshProps {
 const ORIGIN_CHUNK: ChunkCoords = { cx: 0, cy: 0, cz: 0 };
 
 const textureCache = new Map<string, Texture>();
-const loadingCache = new Set<string>();
+const loadingCache = new Map<string, Promise<Texture>>();
 const errorCache = new Set<string>();
 
 async function loadTextureOffthread(url: string): Promise<Texture> {
@@ -45,6 +45,37 @@ async function loadTextureOffthread(url: string): Promise<Texture> {
   texture.colorSpace = SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
+}
+
+function sharedTexture(url: string): Promise<Texture> {
+  const cached = textureCache.get(url);
+  if (cached) return Promise.resolve(cached);
+  const pending = loadingCache.get(url);
+  if (pending) return pending;
+
+  // The shared request can outlive any one Card or canvas layout.
+  const load = async () => {
+    try {
+      const texture = await loadTextureOffthread(url);
+      await new Promise<void>((resolve) => {
+        if (typeof requestIdleCallback === 'undefined') {
+          setTimeout(resolve, 0);
+        } else {
+          requestIdleCallback(() => resolve(), { timeout: 50 });
+        }
+      });
+      textureCache.set(url, texture);
+      return texture;
+    } catch (error) {
+      errorCache.add(url);
+      throw error;
+    } finally {
+      loadingCache.delete(url);
+    }
+  };
+  const request = load();
+  loadingCache.set(url, request);
+  return request;
 }
 
 function CardMeshInner({
@@ -63,58 +94,14 @@ function CardMeshInner({
   const badgeMaterialRef = useRef<THREE.MeshBasicMaterial>(null);
 
   useEffect(() => {
-    // Cached and failed URLs were already resolved by the useState
-    // initializers above. CardMesh keys this component by imageUrl, so a new
-    // URL remounts it and re-runs those initializers.
-    if (textureCache.has(imageUrl) || errorCache.has(imageUrl)) return;
-
-    // `cancelled` guards every setState below. The previous cleanup was an
-    // empty function, so an unmount mid-load still fired setState.
+    if (errorCache.has(imageUrl)) return;
     let cancelled = false;
 
-    // Avoid loading the same image multiple times concurrently
-    if (loadingCache.has(imageUrl)) {
-      // Wait for the other load to complete and check cache again
-      const checkInterval = setInterval(() => {
-        const ready = textureCache.get(imageUrl);
-        if (ready) {
-          setTexture(ready);
-          clearInterval(checkInterval);
-        } else if (errorCache.has(imageUrl)) {
-          setHasError(true);
-          clearInterval(checkInterval);
-        }
-      }, 50);
-      return () => clearInterval(checkInterval);
-    }
-
-    // Load texture off-thread. async/await rather than .then(): the chain's
-    // then() returned nothing, which promise/always-return flags, and the
-    // callback's parameter shadowed the `texture` state above.
-    loadingCache.add(imageUrl);
     const load = async () => {
       try {
-        const loaded = await loadTextureOffthread(imageUrl);
-        if (cancelled) {
-          loadingCache.delete(imageUrl);
-          return;
-        }
-        const apply = () => {
-          if (cancelled) return;
-          textureCache.set(imageUrl, loaded);
-          loadingCache.delete(imageUrl);
-          setTexture(loaded);
-          setHasError(false);
-        };
-        // Defer GPU upload to idle time when supported
-        if (typeof requestIdleCallback === 'undefined') {
-          setTimeout(apply, 0);
-        } else {
-          requestIdleCallback(apply, { timeout: 50 });
-        }
+        const loaded = await sharedTexture(imageUrl);
+        if (!cancelled) setTexture(loaded);
       } catch {
-        errorCache.add(imageUrl);
-        loadingCache.delete(imageUrl);
         if (!cancelled) setHasError(true);
       }
     };
