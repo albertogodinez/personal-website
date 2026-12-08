@@ -70,8 +70,8 @@ export function parseStoredManifest(value: unknown): StoredManifest {
     throw new Error('Invalid stored Manifest');
   }
   const ids = new Set<string>();
-  const items = stored.items.map((value: unknown): StoredItem => {
-    const entry = record(value);
+  const items = stored.items.map((candidate: unknown): StoredItem => {
+    const entry = record(candidate);
     const cover = record(entry?.cover);
     if (!entry || !isItem(entry.item) || !isDate(entry.sourceUpdated) || !cover ||
       entry.item.mediaUrl !== '' || ids.has(entry.item.id)) {

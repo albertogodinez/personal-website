@@ -5,8 +5,11 @@ export type Source = 'arena' | 'raindrop';
 export type ScanMode = 'incremental' | 'full';
 
 export class SourceUnavailable extends Error {
-  constructor(readonly reason: string) {
+  readonly reason: string;
+
+  constructor(reason: string) {
     super(reason);
+    this.reason = reason;
   }
 }
 
@@ -47,6 +50,7 @@ export async function readSource(
   fetcher: Fetcher,
 ) {
   if (!collection || !token) throw new SourceUnavailable('source-unconfigured');
+  if (collection === '.' || collection === '..') throw new SourceUnavailable('invalid-collection');
   if (source === 'raindrop' && !/^[1-9]\d*$/.test(collection)) throw new SourceUnavailable('invalid-collection');
   const isRaindrop = source === 'raindrop';
   const pageSize = 50;
@@ -60,6 +64,7 @@ export async function readSource(
     url.searchParams.set('page', String(page));
     url.searchParams.set(isRaindrop ? 'perpage' : 'per', String(pageSize));
     if (isRaindrop) url.searchParams.set('sort', '-created');
+    // oxlint-disable-next-line eslint/no-await-in-loop -- The response supplies the next page and bounds source requests.
     const body = await requestPage(fetcher, url, token);
     const rows = isRaindrop ? body?.items : body?.data;
     if (!Array.isArray(rows) || rows.length > pageSize) throw new SourceUnavailable('invalid-source-page');

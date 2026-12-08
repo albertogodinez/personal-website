@@ -20,11 +20,11 @@ export type IngestEnv = {
 const reconcile = '0 3 * * *';
 const incremental = '17 * * * *';
 export const schedules = [incremental, reconcile];
+const encode = (input: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
 
 async function authorized(request: Request, token: string | undefined) {
   const authorization = request.headers.get('Authorization') ?? '';
   if (!token || !authorization.startsWith('Bearer ') || authorization.length > 4096) return false;
-  const encode = (input: string) => crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
   const [provided, required] = await Promise.all([encode(authorization.slice(7)), encode(token)]);
   const expected = new Uint8Array(required);
   const mismatch = new Uint8Array(provided).reduce((result, byte, index) => result | (byte ^ expected[index]), 0);
@@ -64,7 +64,7 @@ export default {
     try {
       if (url.pathname === '/rollback') {
         const hash = url.searchParams.get('generation');
-        const etag = request.headers.get('If-Match')?.match(/^"([a-f0-9]{32})"$/)?.[1];
+        const etag = request.headers.get('If-Match')?.match(/^"([a-f0-9]{32,64})"$/)?.[1];
         if (!isHash(hash) || !etag) return json({ error: 'invalid-rollback' }, 400);
         const restored = await rollback(env.CONTENT_MEDIA, hash, etag);
         return json({ restored }, restored ? 200 : 409);
@@ -87,6 +87,7 @@ export default {
     const interval = isReconcile ? 86_400_000 : 3_600_000;
     const offset = (Math.floor(event.scheduledTime / interval) * 13) % 500;
     const report = await run(env, isReconcile ? 'full' : 'incremental', offset, false);
+    // oxlint-disable-next-line eslint/no-console -- Scheduled invocations record aggregate results in Workers logs.
     console.info(JSON.stringify(report));
     if (Object.values(report.sources).every((source) => source.error)) throw new Error('Content sync sources unavailable');
   },

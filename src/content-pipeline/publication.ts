@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/no-await-in-loop -- Each conditional retry must reload and reapply changes to the winning Manifest. */
 import { generationKey, parsePointer, parseStoredManifest, pointerKey, sha256 } from './manifest.ts';
 import type { StoredItem, StoredManifest } from './manifest.ts';
 import type { ContentBucket } from './r2.ts';
@@ -64,8 +65,9 @@ export async function publish(bucket: ContentBucket, changes: ItemChange[], now:
 
     const manifest: StoredManifest = {
       version: 1,
-      lastSync: now,
-      items: [...items.values()].sort((a, b) =>
+      lastSync: current && Date.parse(current.manifest.lastSync) > Date.parse(now)
+        ? current.manifest.lastSync : now,
+      items: [...items.values()].toSorted((a, b) =>
         Date.parse(b.item.date) - Date.parse(a.item.date) || a.item.id.localeCompare(b.item.id, 'en')),
     };
     parseStoredManifest(manifest);
@@ -76,7 +78,7 @@ export async function publish(bucket: ContentBucket, changes: ItemChange[], now:
       onlyIf: { etagDoesNotMatch: '*' },
     });
     if (await repoint(bucket, generation, current)) {
-      return { generation, lastPublished: now, counts, dryRun };
+      return { generation, lastPublished: manifest.lastSync, counts, dryRun };
     }
   }
   throw new Error('Manifest write contention; retry sync');

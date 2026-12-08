@@ -1,6 +1,7 @@
+/* oxlint-disable eslint/no-await-in-loop -- Sources run independently and Cover downloads are limited to three at a time. */
 import { normalizeArena } from './arena.ts';
 import { mirrorCover } from './covers.ts';
-import type { ImageProbe } from './covers.ts';
+import type { CoverInventory, ImageProbe } from './covers.ts';
 import { coverKey, sha256 } from './manifest.ts';
 import { publish, readCurrent } from './publication.ts';
 import type { ItemChange } from './publication.ts';
@@ -36,6 +37,7 @@ type SourceReport = {
   copied: number;
   writtenBytes: number;
   coverFailures: Record<string, number>;
+  inventory?: CoverInventory[];
   error?: string;
 };
 
@@ -58,6 +60,7 @@ export async function syncContent(options: RunOptions) {
     const report: SourceReport = {
       received: 0, excluded: 0, invalid: 0, truncated: false, missing: 0, failed: 0, alreadyOwned: 0,
       deferred: 0, copied: 0, writtenBytes: 0, coverFailures: {},
+      ...(dryRun ? { inventory: [] } : {}),
     };
     reports[source] = report;
 
@@ -109,6 +112,7 @@ export async function syncContent(options: RunOptions) {
           change.cover = result.cover;
           report.writtenBytes += result.writtenBytes;
           report.copied++;
+          report.inventory?.push(result.inventory);
         } catch (error) {
           report.failed++;
           const reason = failureReason(error, 'cover-unavailable');
@@ -121,6 +125,7 @@ export async function syncContent(options: RunOptions) {
       for (let index = 0; index < ordered.length; index += 3) {
         sourceChanges.push(...await Promise.all(ordered.slice(index, index + 3).map(prepare)));
       }
+      report.inventory = report.inventory?.toSorted((a, b) => a.key.localeCompare(b.key, 'en'));
       changes.push(...sourceChanges);
     } catch (error) {
       report.error = failureReason(error, 'source-unavailable');

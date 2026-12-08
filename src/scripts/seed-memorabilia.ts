@@ -16,7 +16,7 @@ const files = Object.keys(memorabilia).map((id) => {
   const bytes = readFileSync(file);
   const hash = createHash('sha256').update(bytes).digest('hex');
   if (hash !== asset.sha256) throw new Error(`Fixture checksum mismatch: ${id}`);
-  return { ...asset, id, file, bytes: bytes.byteLength };
+  return { id, file, key: asset.key, type: asset.type, sha256: asset.sha256, bytes: bytes.byteLength };
 });
 process.stdout.write(JSON.stringify(files, null, 2) + '\n');
 

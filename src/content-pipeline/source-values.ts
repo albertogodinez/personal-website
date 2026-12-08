@@ -19,8 +19,9 @@ export function publicLink(value: unknown): string {
   try {
     const url = new URL(link);
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
-    if ([...url.searchParams.keys()].some((key) =>
-      /^(?:access_token|token|signature|policy|key-pair-id|x-(?:amz|goog)-.+|oe|oh)$/i.test(key))) {
+    const privateParameter = /^(?:(?:access|oauth|auth)_?token|token|sig|signature|policy|key-pair-id|x-(?:amz|goog)-.+|oe|oh)$/i;
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    if ([...url.searchParams.keys(), ...fragment.keys()].some((key) => privateParameter.test(key))) {
       return '';
     }
     return link;

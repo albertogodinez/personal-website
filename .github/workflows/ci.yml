@@ -34,6 +34,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Content pipeline fixture tests
+        run: node --test test/content-pipeline.test.ts
+
       - name: Lint .astro (advisory)
         run: pnpm lint:astro
         continue-on-error: true
@@ -52,6 +55,11 @@ jobs:
 
       - name: Check Alchemy release inputs
         run: node alchemy.run.ts
+
+      - name: Build and check the content staging bundle
+        run: |
+          pnpm exec astro build --config astro.config.content-staging.mjs
+          node alchemy.run.ts --content-staging
 
       - name: Check production revision
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

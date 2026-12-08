@@ -1,3 +1,4 @@
+/* oxlint-disable eslint/no-await-in-loop -- Validate each redirect before issuing the next request. */
 import { coverKey, isCoverType, sha256 } from './manifest.ts';
 import type { Cover, CoverType } from './manifest.ts';
 import { immutable } from './r2.ts';
@@ -30,6 +31,8 @@ function hasImageSignature(bytes: ArrayBuffer, type: CoverType) {
   }
 }
 
+export type CoverInventory = { key: string; type: CoverType; bytes: number; alreadyStored: boolean };
+
 export type ImageProbe = (bytes: ArrayBuffer) => Promise<boolean>;
 
 export async function mirrorCover(
@@ -39,7 +42,7 @@ export async function mirrorCover(
   fetcher: Fetcher,
   probe: ImageProbe,
   dryRun: boolean,
-): Promise<{ cover: Cover; writtenBytes: number }> {
+): Promise<{ cover: Cover; writtenBytes: number; inventory: CoverInventory }> {
   let url = new URL(source);
   const signal = AbortSignal.timeout(4500);
   for (let hop = 0; hop <= 3; hop++) {
@@ -79,7 +82,11 @@ export async function mirrorCover(
       });
       if (stored) writtenBytes = bytes.byteLength;
     }
-    return { cover: { state: 'owned', hash, sourceHash, type }, writtenBytes };
+    return {
+      cover: { state: 'owned', hash, sourceHash, type },
+      writtenBytes,
+      inventory: { key, type, bytes: bytes.byteLength, alreadyStored: Boolean(existing) },
+    };
   }
   throw new SourceUnavailable('cover-redirect');
 }
