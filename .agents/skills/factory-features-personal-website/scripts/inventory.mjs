@@ -2,8 +2,6 @@
 import { readdirSync } from 'node:fs';
 import { posix } from 'node:path';
 
-/** @typedef {import('../../factory-feature-map/scripts/inventory.js').InventoryItem<'route'>} Route */
-/** @type {Route[]} */
 const items = [];
 
 /** @param {string} directory @param {string} prefix */

@@ -47,13 +47,10 @@ pinned version.
 
 ## Agent skills
 
-Agent skills live in `.agents/skills/`; `.claude/skills/<name>` links to the same
-files, so Claude Code and Codex use one copy. Factory-core tracks its skills in
-`.agents/factory-metadata/skills-lock.json` and its settings in
-`.agents/factory-metadata/project.json`. The root `skills-lock.json` tracks third-party skills.
-The website feature map and `verify-site` are maintained here.
-Update the factory skills with `node ../factory-core/bin/factory.mjs update`
-and check the installation with `node ../factory-core/bin/factory.mjs doctor`.
+Keep the website feature map, `verify-site` and other site skills in `.agents/skills/`.
+Claude Code links to them through `.claude/skills/`. The root `skills-lock.json` tracks local third-party skills.
+
+Run `npm run skills:link` in Home once to expose the shared skills. Run their commands from this checkout so they use `.agents/factory-metadata/project.json`.
 
 ## Troubleshooting
 
