@@ -23,4 +23,4 @@ Proof for a visual change is a screenshot of the real page, never a passing buil
 
 ## Keep the Feature Map current
 
-When a page or visitor interaction changes, update its entry in the [website feature map](../factory-features-personal-website/features/README.md) and run `node .agents/skills/factory-feature-map/scripts/check-map.mjs --strict`.
+When a page or visitor interaction changes, update its entry in the [website feature map](../factory-features-personal-website/features/README.md) and run `node ~/.agents/skills/home-feature-map/scripts/check-map.mjs --strict`.

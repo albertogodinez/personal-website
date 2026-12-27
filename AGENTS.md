@@ -11,6 +11,8 @@
 
 ## Agent skills
 
+Read the relevant `SKILL.md` before starting work. Prefer a website skill over a shared skill with the same name. When tracing rendering or hydration, start with [Astro](.agents/skills/astro/SKILL.md) and the [feature map](.agents/skills/factory-features-personal-website/SKILL.md) to trace routes and hydration boundaries.
+
 ### Issue tracker
 
 Issues and specs live as local markdown under `.scratch/<feature-slug>/`. See `docs/agents/issue-tracker.md`.

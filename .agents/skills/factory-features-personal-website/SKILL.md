@@ -18,7 +18,7 @@ All four pages are public.
 
 ## Doctor
 
-Run `pnpm verify:site routes` to list the static pages. Check the index against them with `node .agents/skills/factory-feature-map/scripts/check-map.mjs --strict`.
+Run `pnpm verify:site routes` to list the static pages. The checker uses [scripts/inventory.mjs](scripts/inventory.mjs) to discover routes under `src/pages`. Check the index with `node ~/.agents/skills/home-feature-map/scripts/check-map.mjs --strict`.
 
 ## Drive
 
@@ -26,7 +26,7 @@ Open the route in the feature entry and follow its controls. Use dev mode for th
 
 ## Evidence
 
-Follow [verify-site](../verify-site/SKILL.md) for screenshots and parity. For a map verification, copy the screenshot into the feature's directory under `<stateRoot>/feature-map/personal-website/`. Resolve the root with `node .agents/skills/factory-context/scripts/resolve.mjs --field stateRoot`.
+Follow [verify-site](../verify-site/SKILL.md) for screenshots and parity. For a map verification, copy the screenshot into the feature's directory under `<stateRoot>/feature-map/personal-website/`. Resolve the root with `node ~/.agents/skills/home-context/scripts/resolve.mjs --field stateRoot`.
 
 ## Cleanup
 

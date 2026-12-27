@@ -4,7 +4,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## The glossary file is `GLOSSARY.md`
 
-This repo names its domain glossary `GLOSSARY.md`, and a multi-context map `GLOSSARY-MAP.md`. Some installed skills (`domain-modeling`, `setup-matt-pocock-skills`, `triage`) say `CONTEXT.md` and `CONTEXT-MAP.md`: here, read and write `GLOSSARY.md` and `GLOSSARY-MAP.md` instead, and never create a `CONTEXT.md`. Look a term up with `node .agents/skills/factory-glossary/scripts/lookup.mjs <term>`, and check the file with `lookup.mjs --check GLOSSARY.md` after editing it.
+This repo names its domain glossary `GLOSSARY.md`, and a multi-context map `GLOSSARY-MAP.md`. Some installed skills (`domain-modeling`, `setup-matt-pocock-skills`, `triage`) say `CONTEXT.md` and `CONTEXT-MAP.md`: here, read and write `GLOSSARY.md` and `GLOSSARY-MAP.md` instead, and never create a `CONTEXT.md`. Look a term up with `node ~/.agents/skills/home-glossary/scripts/lookup.mjs <term>`, and check the file with `lookup.mjs --check GLOSSARY.md` after editing it.
 
 ## Before exploring, read these
 
