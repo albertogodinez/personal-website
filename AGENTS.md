@@ -29,6 +29,8 @@ Find routes, visitor interactions and code anchors in the [website feature map](
 
 ## Verifying visual changes
 
+Read [DESIGN.md](DESIGN.md) before proposing or making any visual change.
+
 Use the `verify-site` skill (`.agents/skills/verify-site/`) before claiming a
 UI change works: `pnpm verify:site shot <route>` to look, `pnpm verify:site
 parity` to prove dev and the production build match.
