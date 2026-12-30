@@ -13,6 +13,7 @@ import { calculateItemOpacity } from './utils/fading';
 import type { MoodboardItem } from '../../types/moodboard';
 import type { CardLayout, ChunkCoords } from './layouts/types';
 
+const HOVER_SCALE = 1.035;
 const OPACITY_LERP = 0.18;
 const INVIS_THRESHOLD = 0.01;
 const FILTERED_OUT_OPACITY = 0.08;
@@ -113,7 +114,18 @@ function SceneContent({
 }) {
   const [cardRegistry] = useState(() => new Map<string, CardEntry>());
 
-  useFrame((state) => {
+  const reducedMotion = useRef(false);
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const sync = () => { reducedMotion.current = preference.matches; };
+    sync();
+    preference.addEventListener('change', sync);
+    return () => preference.removeEventListener('change', sync);
+  }, []);
+
+  useFrame((state, delta) => {
+    const liftBlend = 1 - Math.exp(-24 * delta);
     const cameraZ = state.camera.position.z;
     const cameraChunk = $cameraChunk.get();
     const isInfinite = mode === 'infinite';
@@ -136,6 +148,18 @@ function SceneContent({
       entry.material.depthWrite = fullyOpaque;
       if (entry.badgeMaterial) entry.badgeMaterial.opacity = applied;
       entry.mesh.visible = entry.opacity > INVIS_THRESHOLD;
+      if (!entry.mesh.visible) entry.hovered = false;
+
+      // One scale writer composes hover with the live layout/filter spring.
+      const liftTarget = entry.hovered && !reducedMotion.current ? HOVER_SCALE : 1;
+      if (entry.lift !== liftTarget) {
+        const gap = liftTarget - entry.lift;
+        entry.lift = reducedMotion.current || Math.abs(gap) < 0.0001
+          ? liftTarget
+          : entry.lift + gap * liftBlend;
+      }
+      const scale = entry.baseScale.get() * entry.lift;
+      if (entry.mesh.scale.x !== scale) entry.mesh.scale.setScalar(scale);
     }
   });
 
