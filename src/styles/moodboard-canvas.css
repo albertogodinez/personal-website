@@ -14,7 +14,7 @@
   pointer-events: none;
 }
 
-.moodboard-chrome > * {
+.moodboard-chrome > :not(p) {
   pointer-events: auto;
 }
 

@@ -246,7 +246,10 @@ export default function MoodboardCanvas() {
           <ambientLight intensity={0.5} />
           <directionalLight position={[10, 10, 5]} intensity={1} />
 
-          <CameraRig />
+          <CameraRig
+            mode={mode}
+            clusterFilter={mode === 'clustered' && state === 'ready' ? activeFilter : null}
+          />
 
           {debugMode && <Stats />}
 

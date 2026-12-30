@@ -1,8 +1,7 @@
-import { useStore } from '@nanostores/react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import { $cameraChunk, $cameraPosition, $mode } from './stores';
-import type { LayoutMode } from './stores';
+import { clusterCenters } from './layouts/clustered';
+import { $cameraChunk, $cameraPosition, type FilterValue, type LayoutMode } from './stores';
 
 const CHUNK_SIZE = 110;
 const MAX_VELOCITY = 3.2;
@@ -13,6 +12,8 @@ const SCROLL_SENSITIVITY = 0.006;
 const DRAG_SENSITIVITY = 0.025;
 const TOUCH_DRAG_SENSITIVITY = 0.02;
 const DRAG_REFERENCE_DISTANCE = 50;
+// Leave room for the focused spread and Card edges on portrait screens.
+const CLUSTER_FOCUS_Z = 55;
 const TRANSITION_LERP = 0.12;
 const TRANSITION_EPSILON = 0.5;
 
@@ -31,9 +32,13 @@ const MODE_Z_BOUNDS: Record<LayoutMode, [number, number] | null> = {
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-export default function CameraRig() {
+interface CameraRigProps {
+  mode: LayoutMode;
+  clusterFilter: FilterValue | null;
+}
+
+export default function CameraRig({ mode, clusterFilter }: CameraRigProps) {
   const { camera, gl } = useThree();
-  const mode = useStore($mode);
 
   const modeRef = useRef<LayoutMode>(mode);
   const velocity = useRef({ x: 0, y: 0, z: 0 });
@@ -48,16 +53,30 @@ export default function CameraRig() {
 
   useEffect(() => {
     modeRef.current = mode;
-    transitionTo.current = MODE_HOME[mode];
+    const center = clusterFilter && clusterFilter !== 'all' ? clusterCenters[clusterFilter] : null;
+    const target: [number, number, number] = center
+      ? [center.x, center.y, CLUSTER_FOCUS_Z]
+      : MODE_HOME[mode];
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      basePos.current = { x: target[0], y: target[1], z: target[2] };
+      transitionTo.current = null;
+    } else {
+      transitionTo.current = target;
+    }
     velocity.current = { x: 0, y: 0, z: 0 };
     targetVel.current = { x: 0, y: 0, z: 0 };
     scrollAccum.current = 0;
-  }, [mode]);
+  }, [mode, clusterFilter]);
 
   useEffect(() => {
     // The resting `grab` cursor is set on the Canvas wrapper in
     // MoodboardCanvas; these handlers only swap it while dragging.
     const canvas = gl.domElement;
+
+    const interruptClusterTransition = () => {
+      if (modeRef.current === 'clustered') transitionTo.current = null;
+    };
 
     const dragFactor = (base: number) => {
       if (modeRef.current === 'infinite') return base;
@@ -72,6 +91,7 @@ export default function CameraRig() {
 
     const onPointerMove = (e: PointerEvent) => {
       if (!isDragging.current) return;
+      interruptClusterTransition();
       const factor = dragFactor(DRAG_SENSITIVITY);
       targetVel.current.x -= (e.clientX - lastPointer.current.x) * factor;
       targetVel.current.y += (e.clientY - lastPointer.current.y) * factor;
@@ -85,6 +105,7 @@ export default function CameraRig() {
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      interruptClusterTransition();
       scrollAccum.current += e.deltaY * SCROLL_SENSITIVITY;
     };
 
@@ -105,6 +126,7 @@ export default function CameraRig() {
 
     const onTouchMove = (e: TouchEvent) => {
       e.preventDefault();
+      interruptClusterTransition();
       if (e.touches.length === 1) {
         const touch = e.touches[0];
         const factor = dragFactor(TOUCH_DRAG_SENSITIVITY);
