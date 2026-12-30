@@ -1,4 +1,5 @@
 import { atom } from 'nanostores';
+import type { MoodboardItem } from '../../types/moodboard';
 
 export type LayoutMode = 'infinite' | 'clustered' | 'timeline';
 
@@ -7,6 +8,16 @@ export type FilterValue = 'all' | 'image' | 'gif' | 'video' | 'link';
 export const $mode = atom<LayoutMode>('infinite');
 
 export const $activeFilter = atom<FilterValue>('all');
+
+export function getBoardState(items: MoodboardItem[], filter: FilterValue) {
+  if (items.length === 0) return 'empty';
+  if (filter !== 'all' && !items.some((item) => item.contentType === filter)) return 'no-matches';
+  return 'ready';
+}
+
+export function clearFilter() {
+  $activeFilter.set('all');
+}
 
 // Selected card for detail overlay (null when overlay is closed)
 export const $selectedCard = atom<string | null>(null);

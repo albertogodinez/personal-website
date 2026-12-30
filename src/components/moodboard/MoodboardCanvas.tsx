@@ -5,7 +5,7 @@ import { useMemo, useEffect, useRef, memo, useCallback, useState, type CSSProper
 import CameraRig from './CameraRig';
 import CardMesh, { type CardEntry } from './CardMesh';
 import { getMoodboardItems } from './data-adapter';
-import { $mode, $activeFilter, $selectedCard, $debugMode, $cameraChunk, $cardsRendered, $activeChunks } from './stores';
+import { clearFilter, getBoardState, $mode, $activeFilter, $selectedCard, $debugMode, $cameraChunk, $cardsRendered, $activeChunks } from './stores';
 import { generateChunkLayouts, chunkKey } from './layouts/infinite';
 import { calculateClusteredLayout } from './layouts/clustered';
 import { calculateTimelineLayout } from './layouts/timeline';
@@ -237,22 +237,46 @@ export default function MoodboardCanvas() {
     return map;
   }, [items]);
 
+  const state = getBoardState(items, activeFilter);
+
   return (
-    <Canvas camera={CAMERA} style={CANVAS_STYLE}>
-      <ambientLight intensity={0.5} />
-      <directionalLight position={[10, 10, 5]} intensity={1} />
+    <>
+      {state !== 'empty' && (
+        <Canvas camera={CAMERA} style={CANVAS_STYLE}>
+          <ambientLight intensity={0.5} />
+          <directionalLight position={[10, 10, 5]} intensity={1} />
 
-      <CameraRig />
+          <CameraRig />
 
-      {debugMode && <Stats />}
+          {debugMode && <Stats />}
 
-      <SceneContent
-        mode={mode}
-        layouts={layouts}
-        itemsByLayoutId={itemsByLayoutId}
-        activeFilter={activeFilter}
-        handleCardClick={handleCardClick}
-      />
-    </Canvas>
+          <SceneContent
+            mode={mode}
+            layouts={layouts}
+            itemsByLayoutId={itemsByLayoutId}
+            activeFilter={activeFilter}
+            handleCardClick={handleCardClick}
+          />
+        </Canvas>
+      )}
+      <div className="moodboard-message" data-state={state}>
+        <output>
+          {state === 'empty' && 'No items on the moodboard yet.'}
+          {state === 'no-matches' && 'No items match this filter.'}
+        </output>
+        {state === 'no-matches' && (
+          <button
+            type="button"
+            className="moodboard-clear-filter"
+            onClick={() => {
+              clearFilter();
+              document.getElementById('moodboard-filter-all')?.focus();
+            }}
+          >
+            Clear filter
+          </button>
+        )}
+      </div>
+    </>
   );
 }

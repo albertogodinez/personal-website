@@ -12,6 +12,8 @@ export default function FilterBar() {
         <button
           type="button"
           key={filter}
+          id={`moodboard-filter-${filter}`}
+          aria-pressed={activeFilter === filter}
           className={activeFilter === filter ? 'active' : ''}
           onClick={() => $activeFilter.set(filter)}
         >

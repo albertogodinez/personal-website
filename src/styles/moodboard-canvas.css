@@ -254,3 +254,89 @@
   text-decoration: underline;
 }
 
+/* Keep the live output mounted without covering the interactive canvas. */
+.moodboard-message {
+  position: fixed;
+  bottom: 6.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.moodboard-message:not([data-state="ready"]) {
+  --message-rule: 1px solid color-mix(in srgb, currentColor 36%, transparent);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  width: min(360px, 100vw - 4rem);
+  border: 1px solid currentColor;
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 4px 4px 0 color-mix(in srgb, currentColor 14%, transparent);
+  font: 12px/1.5 'Departure Mono', monospace;
+  pointer-events: auto;
+}
+
+.moodboard-message:not([data-state="ready"])::before {
+  content: 'MOODBOARD / FILTER';
+  grid-column: 1 / -1;
+  padding: 6px 37px 6px 9px;
+  border-bottom: var(--message-rule);
+  background: repeating-linear-gradient(135deg, transparent 0 3px, currentColor 3px 4px)
+    right 8px center / 20px 8px no-repeat;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+
+.moodboard-message[data-state="empty"]::before {
+  content: 'MOODBOARD / COLLECTION';
+}
+
+.moodboard-message:not([data-state="ready"]) output {
+  padding: 9px 0 9px 9px;
+  line-height: 1.4;
+}
+
+.moodboard-message[data-state="empty"] output {
+  grid-column: 1 / -1;
+  padding-right: 9px;
+}
+
+.moodboard-clear-filter {
+  align-self: stretch;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 0;
+  border-left: var(--message-rule);
+  background: transparent;
+  color: inherit;
+  font-size: 10px;
+  white-space: nowrap;
+  text-transform: lowercase;
+  cursor: pointer;
+}
+
+.moodboard-clear-filter::after {
+  content: ' ↗' / '';
+}
+
+.moodboard-clear-filter:is(:hover, :focus-visible) {
+  background: var(--text);
+  color: var(--bg);
+  outline: 1px solid currentColor;
+  outline-offset: -3px;
+}
+
+body:has(.moodboard-message[data-state="no-matches"]) [id^="moodboard-filter-"][aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--text);
+  outline: 1px solid currentColor;
+  outline-offset: -2px;
+}
+
+@media (max-width: 520px) {
+  body:has(.moodboard-message:not([data-state="ready"])) .moodboard-chrome:has(> p) {
+    display: none;
+  }
+}
