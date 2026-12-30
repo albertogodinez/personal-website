@@ -1,9 +1,9 @@
 # Site design
 
 Before proposing a visual change, open the affected route on mobile and desktop.
-Use the [feature map](.agents/skills/factory-features-personal-website/features/README.md)
-to reach the relevant state. Capture both views with `pnpm verify:site shot <route> --viewport mobile`
-and again with `--viewport desktop`. Inspect the images. For shared changes, check all four routes.
+Use the page controls to reach the state you plan to change. Capture the route
+with `pnpm verify:site shot <route> --viewport mobile` and again with
+`--viewport desktop`. Inspect the images. For shared changes, check all four routes.
 
 ## What ties the pages together
 
@@ -45,8 +45,7 @@ focus and usable touch controls. Exercise changed interactions with reduced moti
 
 Run `pnpm verify:site parity` to compare dev with the production build.
 Inspect any diffs. Parity hides canvas and video, so check Card interaction
-and video playback directly in the browser when affected. See the
-[verification guide](.agents/skills/verify-site/SKILL.md) for details.
+and video playback directly in the browser when affected.
 
 Judge the screenshots side by side. What draws the eye first? Can visitors
 find the next action? Does the page still feel like part of the same site?
