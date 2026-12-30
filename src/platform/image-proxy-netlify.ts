@@ -41,21 +41,20 @@ export const GET: APIRoute = async ({ url }) => {
 
     const arrayBuffer = await response.arrayBuffer();
 
-    try {
-      const buffer = Buffer.from(arrayBuffer);
-      const image = sharp(buffer);
-      const metadata = await image.metadata();
-      const needsResize = (metadata.width ?? 0) > 512;
+    const original = () =>
+      new Response(arrayBuffer, {
+        headers: {
+          'Content-Type': response.headers.get('content-type') ?? 'image/jpeg',
+          'Cache-Control': 'public, max-age=604800',
+          'Access-Control-Allow-Origin': '*',
+        },
+      });
+    if (url.searchParams.get('variant') === 'detail') return original();
 
-      if (!needsResize) {
-        return new Response(new Uint8Array(buffer).buffer, {
-          headers: {
-            'Content-Type': response.headers.get('content-type') ?? 'image/jpeg',
-            'Cache-Control': 'public, max-age=604800',
-            'Access-Control-Allow-Origin': '*',
-          },
-        });
-      }
+    try {
+      const image = sharp(Buffer.from(arrayBuffer));
+      const metadata = await image.metadata();
+      if ((metadata.width ?? 0) <= 512) return original();
 
       const resized = await image
         .resize({ width: 512, withoutEnlargement: true })
@@ -70,13 +69,7 @@ export const GET: APIRoute = async ({ url }) => {
         },
       });
     } catch {
-      return new Response(arrayBuffer, {
-        headers: {
-          'Content-Type': response.headers.get('content-type') ?? 'image/jpeg',
-          'Cache-Control': 'public, max-age=604800',
-          'Access-Control-Allow-Origin': '*',
-        },
-      });
+      return original();
     }
   } catch {
     return fallbackResponse('fetch-failed');

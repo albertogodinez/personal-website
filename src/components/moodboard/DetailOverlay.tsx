@@ -83,7 +83,7 @@ export default function DetailOverlay() {
             </div>
           ) : (
             <img
-              src={`/api/proxy-image?url=${encodeURIComponent(selectedItem.mediaUrl)}`}
+              src={`/api/proxy-image?url=${encodeURIComponent(selectedItem.mediaUrl)}&variant=detail`}
               alt={selectedItem.title}
             />
           )}

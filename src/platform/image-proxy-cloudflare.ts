@@ -105,7 +105,7 @@ export const GET: APIRoute = async ({ url }) => {
   try {
     const image = await env.IMAGES.info(new Blob([bytes]).stream());
     if (!('width' in image)) return fallback('invalid-cover');
-    if (image.width <= resizeWidth) return imageResponse(bytes, type);
+    if (image.width <= resizeWidth || url.searchParams.get('variant') === 'detail') return imageResponse(bytes, type);
   } catch {
     return fallback('invalid-cover');
   }
