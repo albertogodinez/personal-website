@@ -113,19 +113,11 @@ function SceneContent({
   handleCardClick: (id: string) => void;
 }) {
   const [cardRegistry] = useState(() => new Map<string, CardEntry>());
-
-  const reducedMotion = useRef(false);
-
-  useEffect(() => {
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => { reducedMotion.current = preference.matches; };
-    sync();
-    preference.addEventListener('change', sync);
-    return () => preference.removeEventListener('change', sync);
-  }, []);
+  const [motionPreference] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
 
   useFrame((state, delta) => {
-    const liftBlend = 1 - Math.exp(-24 * delta);
+    let reducedMotion: boolean | undefined;
+    let liftBlend: number | undefined;
     const cameraZ = state.camera.position.z;
     const cameraChunk = $cameraChunk.get();
     const isInfinite = mode === 'infinite';
@@ -150,13 +142,18 @@ function SceneContent({
       entry.mesh.visible = entry.opacity > INVIS_THRESHOLD;
       if (!entry.mesh.visible) entry.hovered = false;
 
-      // One scale writer composes hover with the live layout/filter spring.
-      const liftTarget = entry.hovered && !reducedMotion.current ? HOVER_SCALE : 1;
-      if (entry.lift !== liftTarget) {
-        const gap = liftTarget - entry.lift;
-        entry.lift = reducedMotion.current || Math.abs(gap) < 0.0001
-          ? liftTarget
-          : entry.lift + gap * liftBlend;
+      if (entry.hovered || entry.lift !== 1) {
+        reducedMotion ??= motionPreference.matches;
+        const liftTarget = entry.hovered && !reducedMotion ? HOVER_SCALE : 1;
+        if (entry.lift !== liftTarget) {
+          const gap = liftTarget - entry.lift;
+          if (reducedMotion || Math.abs(gap) < 0.0001) {
+            entry.lift = liftTarget;
+          } else {
+            liftBlend ??= 1 - Math.exp(-24 * delta);
+            entry.lift += gap * liftBlend;
+          }
+        }
       }
       const scale = entry.baseScale.get() * entry.lift;
       if (entry.mesh.scale.x !== scale) entry.mesh.scale.setScalar(scale);

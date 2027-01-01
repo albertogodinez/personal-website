@@ -99,7 +99,6 @@ function CardMeshInner({
       try {
         const loaded = await loadTextureOffthread(imageUrl);
         const apply = () => {
-          // A layout switch can unmount the loader while other Cards wait for this URL.
           textureCache.set(imageUrl, loaded);
           loadingCache.delete(imageUrl);
           if (cancelled) return;
