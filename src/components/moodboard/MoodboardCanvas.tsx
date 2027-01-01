@@ -2,6 +2,7 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Stats } from '@react-three/drei';
 import { useStore } from '@nanostores/react';
 import { useMemo, useEffect, useRef, memo, useCallback, useState, type CSSProperties } from 'react';
+import { cameraTarget } from './camera';
 import CameraRig from './CameraRig';
 import CardMesh, { type CardEntry } from './CardMesh';
 import { getMoodboardItems } from './data-adapter';
@@ -174,6 +175,14 @@ export default function MoodboardCanvas() {
   const mode = useStore($mode);
   const activeFilter = useStore($activeFilter);
   const debugMode = useStore($debugMode);
+  const [motionQuery] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
+  const [reducedMotion, setReducedMotion] = useState(motionQuery.matches);
+
+  useEffect(() => {
+    const update = () => setReducedMotion(motionQuery.matches);
+    motionQuery.addEventListener('change', update);
+    return () => motionQuery.removeEventListener('change', update);
+  }, [motionQuery]);
   const cameraChunk = useStore($cameraChunk);
 
   const items = useMemo(() => getMoodboardItems(), []);
@@ -248,7 +257,8 @@ export default function MoodboardCanvas() {
 
           <CameraRig
             mode={mode}
-            clusterFilter={mode === 'clustered' && state === 'ready' ? activeFilter : null}
+            target={cameraTarget(mode, state, activeFilter)}
+            reducedMotion={reducedMotion}
           />
 
           {debugMode && <Stats />}
