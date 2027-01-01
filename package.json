@@ -55,7 +55,7 @@
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
     "@astrojs/cloudflare": "14.4.9",
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.12",
     "@effect/platform-node": "4.2.0",
     "@trivago/prettier-plugin-sort-imports": "^6.0.3",
     "@types/node": "^26.6.11",
@@ -65,7 +65,7 @@
     "effect": "4.2.0",
     "husky": "^9.1.7",
     "oxc-parser": "0.161.0",
-    "oxlint": "1.96.0",
+    "oxlint": "1.100.0",
     "pixelmatch": "8.0.0",
     "playwright": "1.65.1",
     "pngjs": "7.0.0",
