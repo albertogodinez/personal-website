@@ -13,6 +13,7 @@ import { calculateItemOpacity } from './utils/fading';
 import type { MoodboardItem } from '../../types/moodboard';
 import type { CardLayout, ChunkCoords } from './layouts/types';
 
+const HOVER_SCALE = 1.035;
 const OPACITY_LERP = 0.18;
 const INVIS_THRESHOLD = 0.01;
 const FILTERED_OUT_OPACITY = 0.08;
@@ -112,8 +113,11 @@ function SceneContent({
   handleCardClick: (id: string) => void;
 }) {
   const [cardRegistry] = useState(() => new Map<string, CardEntry>());
+  const [motionPreference] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
 
-  useFrame((state) => {
+  useFrame((state, delta) => {
+    let reducedMotion: boolean | undefined;
+    let liftBlend: number | undefined;
     const cameraZ = state.camera.position.z;
     const cameraChunk = $cameraChunk.get();
     const isInfinite = mode === 'infinite';
@@ -136,6 +140,23 @@ function SceneContent({
       entry.material.depthWrite = fullyOpaque;
       if (entry.badgeMaterial) entry.badgeMaterial.opacity = applied;
       entry.mesh.visible = entry.opacity > INVIS_THRESHOLD;
+      if (!entry.mesh.visible) entry.hovered = false;
+
+      if (entry.hovered || entry.lift !== 1) {
+        reducedMotion ??= motionPreference.matches;
+        const liftTarget = entry.hovered && !reducedMotion ? HOVER_SCALE : 1;
+        if (entry.lift !== liftTarget) {
+          const gap = liftTarget - entry.lift;
+          if (reducedMotion || Math.abs(gap) < 0.0001) {
+            entry.lift = liftTarget;
+          } else {
+            liftBlend ??= 1 - Math.exp(-24 * delta);
+            entry.lift += gap * liftBlend;
+          }
+        }
+      }
+      const scale = entry.baseScale.get() * entry.lift;
+      if (entry.mesh.scale.x !== scale) entry.mesh.scale.setScalar(scale);
     }
   });
 

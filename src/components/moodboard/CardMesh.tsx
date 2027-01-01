@@ -11,6 +11,9 @@ export type CardEntry = {
   material: THREE.MeshBasicMaterial;
   badgeMaterial: THREE.MeshBasicMaterial | null;
   opacity: number;
+  baseScale: { get(): number };
+  hovered: boolean;
+  lift: number;
   chunkCoords: ChunkCoords;
   layout: CardLayout;
   filterMatch: boolean;
@@ -95,14 +98,10 @@ function CardMeshInner({
     const load = async () => {
       try {
         const loaded = await loadTextureOffthread(imageUrl);
-        if (cancelled) {
-          loadingCache.delete(imageUrl);
-          return;
-        }
         const apply = () => {
-          if (cancelled) return;
           textureCache.set(imageUrl, loaded);
           loadingCache.delete(imageUrl);
+          if (cancelled) return;
           setTexture(loaded);
           setHasError(false);
         };
@@ -160,6 +159,9 @@ function CardMeshInner({
       material: materialRef.current,
       badgeMaterial: badgeMaterialRef.current,
       opacity: registry.get(layoutId)?.opacity ?? 0,
+      baseScale: spring.scale,
+      hovered: false,
+      lift: 1,
       ...currentFields(),
     });
 
@@ -168,7 +170,7 @@ function CardMeshInner({
     };
     // `texture` is load-bearing: the mesh only mounts once its texture has
     // loaded (the component renders null before), so refs are null until then.
-  }, [layoutId, registry, texture]);
+  }, [layoutId, registry, texture, spring.scale]);
 
   useEffect(() => {
     const entry = registry.get(layoutId);
@@ -195,10 +197,25 @@ function CardMeshInner({
       rotation-x={spring.rotX}
       rotation-y={spring.rotY}
       rotation-z={spring.rotZ}
-      scale={spring.scale}
-      onClick={onClick}
-      onPointerOver={() => { document.body.style.cursor = 'pointer'; }}
-      onPointerOut={() => { document.body.style.cursor = 'default'; }}
+      onClick={(event) => {
+        const entry = registry.get(layoutId);
+        if (!entry?.mesh.visible) return;
+        event.stopPropagation();
+        entry.hovered = false;
+        onClick();
+      }}
+      onPointerOver={(event) => {
+        const entry = registry.get(layoutId);
+        if (!entry?.mesh.visible || event.pointerType === 'touch') return;
+        event.stopPropagation();
+        entry.hovered = true;
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        const entry = registry.get(layoutId);
+        if (entry) entry.hovered = false;
+        document.body.style.cursor = 'default';
+      }}
     >
       <planeGeometry args={[layout.width, layout.height]} />
       <meshBasicMaterial
@@ -209,7 +226,7 @@ function CardMeshInner({
         depthWrite={false}
       />
       {badgeTexture && (
-        <mesh position={[0, 0, 0.01]}>
+        <mesh position={[0, 0, 0.01]} raycast={() => null}>
           <planeGeometry args={[badgeSize, badgeSize]} />
           <meshBasicMaterial
             ref={badgeMaterialRef}
