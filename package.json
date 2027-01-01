@@ -57,7 +57,7 @@
     "@astrojs/cloudflare": "14.4.9",
     "@biomejs/biome": "2.6.9",
     "@effect/platform-node": "4.2.0",
-    "@trivago/prettier-plugin-sort-imports": "^6.0.3",
+    "@trivago/prettier-plugin-sort-imports": "^7.0.0",
     "@types/node": "^26.6.11",
     "@types/pngjs": "6.0.5",
     "@types/three": "0.187.0",
