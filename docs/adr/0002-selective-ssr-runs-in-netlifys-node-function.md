@@ -1,6 +1,6 @@
 # Selective SSR uses Cloudflare Workers in production
 
-Astro prerenders the site. The one on-demand route, `/api/proxy-image`, runs on `personal-website-astro-production` through the Cloudflare Images binding. The handler serves small Covers at their original dimensions, resizes larger Covers to 512 pixels wide, and returns a transparent fallback with `Cache-Control: no-store` if the upstream image fails. Successful responses are cacheable for seven days.
+Astro prerenders the site. The one on-demand route, `/api/proxy-image`, runs on `personal-website-astro-production` through the Cloudflare Images binding. The handler serves small Covers at their original dimensions, resizes larger Covers to 512 pixels wide by default, serves the validated original for `variant=detail`, and returns a transparent fallback with `Cache-Control: no-store` if the upstream image fails. Successful responses are cacheable for seven days.
 
 The Netlify rollback build runs the same route in its Node SSR function. That implementation uses Sharp's native bindings. The Cloudflare Images binding supplies the resizing operation in Workers.
 
